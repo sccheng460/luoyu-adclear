@@ -1,0 +1,165 @@
+# 落雨去广告 · LuoyuAdClear
+
+多 App 合一的去广告 Xposed / LSPosed 模块。一个模块、一个开关面板，按包名分发规则，
+每个 App 一套独立的 hook 策略，单条规则异常不影响其它 App。
+
+- 包名：`com.luoyu.adclear`
+- 当前版本：**4.18**（versionCode 30）
+- 运行环境：Android 7.0+（minSdk 24），需要 LSPosed / EdXposed（xposedminversion 93）
+- 架构：经典 `IXposedHookLoadPackage` 入口 + 规则注册表
+
+---
+
+## 支持的 App
+
+| App | 包名 | 状态 | 处理方式 |
+|---|---|---|---|
+| 雷速体育 | `com.leisu.sports` | ✅ 可用 | 开屏 + 插屏 + 详情页原生广告卡片 |
+| 丰巢管家 | `com.fcbox.hivebox` | ⚠️ 部分可用 | 开屏竞价、首页弹窗、摇一摇误触；首页横幅靠 XBanner 列表过滤 |
+| 酷安 | `com.coolapk.market` | ✅ 可用 | 易盾加固，走 SDK 层拦截（穿山甲 / Sigmob） |
+| 菜鸟 | `com.cainiao.wireless` | ✅ 可用 | 爱加密加固，走 SDK 层拦截（穿山甲 / Sigmob / 优量汇） |
+| 携程旅行 | `ctrip.android.view` | ⏸ 稳定模式 | Robust 加固，暂不注入，规则源码保留 |
+| 豆瓣 | `com.douban.frodo` | ⏸ 已移出作用域 | 规则源码保留，恢复只需改两处 |
+| 番茄免费小说 | `com.dragon.read` | 🧩 占位 | 待分析 APK |
+
+---
+
+## 安装
+
+```bash
+# 1. 装模块（签名一致可直接覆盖升级）
+adb install -r luoyu-adclear-4.18.apk
+
+# 2. LSPosed → 模块 → 启用「落雨去广告」
+#    作用域会自动勾选上面 4 个已接入的 App（见 res/values/scope.xml）
+
+# 3. 重启目标 App
+adb shell am force-stop com.leisu.sports
+```
+
+打开模块 App 可以逐个开关每个目标 App 的规则，面板会列出已装/未装状态和每个 App 被拦截的广告位。
+
+---
+
+## 从源码构建
+
+不需要 Android Studio，也不需要 Gradle。只依赖 `javac`、`dx`、`aapt`、`apksigner`。
+
+```bash
+./build.sh 4.18 30      # 版本号 versionCode
+# 产物：dist/luoyu-adclear-4.18.apk
+```
+
+依赖：
+
+```bash
+apt-get install -y openjdk-17-jdk-headless android-sdk-build-tools apksigner zipalign
+```
+
+`build.sh` 里已经踩过的坑都处理好了：
+
+1. `aapt package` **不会**把 `classes.dex` 打进包，必须 `aapt add -f` 补一次，否则装上是空壳；
+2. `aapt package` **必须**带 `-A assets`，否则丢 `assets/xposed_init`，LSPosed 认不出这是模块；
+3. 签名证书 `ks.jks`（密码 `android`，别名 `key`）**不能换**，换了无法覆盖安装。
+
+已核对：用本脚本重建 4.18，`classes.dex`、`resources.arsc`、`assets/xposed_init`
+与线上 APK 逐字节一致，只有签名块时间戳不同。
+
+---
+
+## 代码结构
+
+```
+src/com/luoyu/adclear/
+├── Hook.java              IXposedHookLoadPackage 入口，只按包名分发
+├── RuleContext.java       hook 工具箱：block / forceReturn / doNothing /
+│                          after / filterList / setStatic
+├── AppRule.java           规则接口：packageName / displayName / apply
+├── Config.java            开关存储（作用域即开关，不用已废弃的 XSharedPreferences）
+├── Logger.java            [LuoyuAdClear] 统一日志
+├── MainActivity.java      模块主界面（状态卡 / 统计 / 逐 App 开关）
+└── rules/
+    ├── RuleRegistry.java  注册表，加 App 只需一行
+    ├── LeiSuRule.java     雷速体育
+    ├── FengChaoRule.java  丰巢管家
+    ├── CtripRule.java     携程（稳定模式）
+    ├── DoubanRule.java    豆瓣
+    ├── Mu3icRule.java     Mu3ic
+    ├── CoolApkRule.java   酷安（SDK 层）
+    ├── CainiaoRule.java   菜鸟（SDK 层）
+    ├── SdkAdBlocker.java  穿山甲 / Sigmob / 优量汇 通用 SDK 拦截
+    └── FvProbeRule.java   探针规则
+```
+
+### 加一个新 App
+
+1. 新建 `rules/XxxRule.java` 实现 `AppRule`；
+2. `RuleRegistry` 里加一行 `RULES.add(new XxxRule());`；
+3. `res/values/scope.xml` 的 `luoyu_scope` 数组加包名。
+
+第 2、3 步必须同时改：只改注册表 → LSPosed 列表里有但不加载；
+只改 scope.xml → 自动勾了但规则不生效。
+
+---
+
+## 设计原则（重要）
+
+这些是拿闪退换来的结论，写新规则时别重复踩：
+
+1. **绝不用 `finish()` 代替应用自己的「跳过」**。
+   雷速第一次闪退就是这么来的：启动页销毁了，但 MainActivity 从未入栈，进程无界面可恢复。
+   要用应用原生的跳过方法（雷速 `SplashAdFragment.n1()`、丰巢 `e0()`、携程 `goNextStep()`）。
+2. **不要强改广告总控的静态开关或 provider 列表**。
+   雷速第二次闪退：清空 `AdManager` 的 provider 列表后 `SplashAdHelper.r(int)` 返回 0，
+   走进异常分支。广告请求断在「加载入口」就够了。
+3. **`after` hook 优于整体替换**。
+   替换 `onCreate` 会跳过父类逻辑，用 `ctx.after` 让原方法跑完再插动作。
+4. **返回值按原类型给**。
+   `defaultFor()` 处理基本类型拆箱和 Kotlin 非空断言；列表类 getter 返回空集合而不是 `null`。
+5. **业务层拦不住就往控件层兜底**。
+   丰巢首页横幅的 `HomeBannerAdController.R()` 被多处直接调用，只拦业务方法无效；
+   改在 `XBanner.setBannerData` 用 `filterList()` 过滤广告条目才干净。
+6. **不要用 `XSharedPreferences`**。LSPosed 已废弃，模块列表会显示黄字警告。
+   本模块 2.7 起改为「作用域即开关」，目标进程内不做跨进程配置查询。
+7. **`MODE_WORLD_READABLE` 在 targetSdk ≥ N 直接抛 `SecurityException`**，别用来共享配置。
+8. **加固 App 不要硬刚业务层**。携程 Robust/PatchProxy、酷安易盾、菜鸟爱加密，
+   业务方法体被抽走或首行是 proxy 判断，静态定位不到就退到 SDK 层，类名稳定、拦截可靠。
+
+---
+
+## 验证
+
+```bash
+adb logcat -s LuoyuAdClear:I
+```
+
+正常加载会看到：
+
+```
+载入 雷速体育 规则，进程=com.leisu.sports
+雷速体育 规则应用完成
+```
+
+排查闪退：
+
+```bash
+adb logcat -b crash -d | tail -80
+adb logcat -d | grep -A30 "FATAL EXCEPTION" | head -60
+```
+
+栈里出现 `com.luoyu.adclear` 说明是规则本身抛异常；出现在目标 App 自己的类里，
+说明拦截时机太早，先把对应 `SKIP_DELAY_MS` 调大重试。
+
+---
+
+## 下载
+
+最新版 APK 见 [Releases](../../releases)。二进制归档在私有仓库 `luoyu-adclear-bin`。
+
+## 说明
+
+仅供个人学习与自用设备。所有 hook 都作用在已安装 App 的本地进程内，不改服务端、不绕付费。
+
+## License
+
+MIT，见 [LICENSE](LICENSE)。

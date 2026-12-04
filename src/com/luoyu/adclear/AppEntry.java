@@ -1,0 +1,83 @@
+package com.luoyu.adclear;
+
+import android.content.Context;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
+import android.graphics.drawable.Drawable;
+
+import com.luoyu.adclear.rules.RuleRegistry;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** 一个受支持 App 的界面数据 */
+public class AppEntry {
+
+    public final String packageName;
+    public final String displayName;
+    public final Drawable icon;
+    public final boolean installed;
+    public final String detail;
+
+    private AppEntry(String pkg, String name, Drawable icon, boolean installed) {
+        this.packageName = pkg;
+        this.displayName = name;
+        this.icon = icon;
+        this.installed = installed;
+        this.detail = detailOf(pkg);
+    }
+
+    /** 每个应用拦截了哪些广告位，展开卡片时显示 */
+    private static String detailOf(String pkg) {
+        if ("com.leisu.sports".equals(pkg)) {
+            return "开屏广告 · 开屏页竞价格式已断\n"
+                 + "插屏广告 · ScreenAdHelper 加载入口\n"
+                 + "详情页原生广告卡片\n"
+                 + "跳过方式：走原生 n1() 进主页";
+        }
+        if ("com.fcbox.hivebox".equals(pkg)) {
+            return "开屏广告 · 竞价 SDK 全部断开\n"
+                 + "首页弹窗 · PopupAdWindow 不创建\n"
+                 + "摇一摇误触跳转\n"
+                 + "首页横幅：走 XBanner 列表过滤\n"
+                 + "跳过方式：原生 e0() 三段兜底";
+        }
+        if ("ctrip.android.view".equals(pkg)) {
+            return "当前为稳定模式，暂不注入 hook\n"
+                 + "原因：Robust/PatchProxy 加固 + 异步启动链路，\n"
+                 + "粗粒度拦截会导致启动失败。\n"
+                 + "等定位到安全的展示层入口后恢复。";
+        }
+        if ("com.douban.frodo".equals(pkg)) {
+            return "开屏广告 · f33.q 聚合入口已断（立即回无广告）\n"
+                 + "开屏竞价 · AdDataManager.W 竞价旁路\n"
+                 + "开屏控制 · kua.f/c 兜底不展示\n"
+                 + "第三方 SDK · 穿山甲/优量汇/华为加载拦截\n"
+                 + "跳过方式：走应用自身 noSplash 分支进主页";
+        }
+        if ("com.dragon.read".equals(pkg)) {
+            return "已预留作用域与规则位\n"
+                 + "尚未编写具体 hook，等待 APK 分析。";
+        }
+        return "已注册规则";
+    }
+
+    /** 扫描所有已注册规则，取应用真实名称与图标 */
+    public static List<AppEntry> load(Context ctx) {
+        List<AppEntry> list = new ArrayList<>();
+        PackageManager pm = ctx.getPackageManager();
+        for (AppRule rule : RuleRegistry.all()) {
+            String pkg = rule.packageName();
+            try {
+                ApplicationInfo ai = pm.getApplicationInfo(pkg, 0);
+                list.add(new AppEntry(pkg,
+                        pm.getApplicationLabel(ai).toString(),
+                        pm.getApplicationIcon(ai), true));
+            } catch (Throwable t) {
+                // 未安装：仍然列出来，方便用户知道支持哪些
+                list.add(new AppEntry(pkg, rule.displayName(), null, false));
+            }
+        }
+        return list;
+    }
+}

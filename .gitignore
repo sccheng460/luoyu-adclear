@@ -1,0 +1,19 @@
+# 构建产物
+build/
+dist/
+*.apk
+*.idsig
+*.dex
+
+# 依赖（体积大，构建时从 build-tools 取）
+libs/android.jar
+
+# 签名文件：证书要长期保留，但私钥不入库
+# 需要复现同一签名时本地放 ks.jks，或用 CI secret 注入
+*.jks
+*.keystore
+
+# 编辑器
+.idea/
+*.iml
+.DS_Store

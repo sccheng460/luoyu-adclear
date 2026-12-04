@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 4.18:只保留用户勾选启用的应用;移出携程 / Mu3ic / 豆瓣 / 番茄占位 -->
+    <string-array name="luoyu_scope">
+        <item>com.leisu.sports</item>
+        <item>com.fcbox.hivebox</item>
+        <item>com.coolapk.market</item>
+        <item>com.cainiao.wireless</item>
+    </string-array>
+</resources>
