@@ -38,6 +38,7 @@ public class MainActivity extends Activity {
 
     private List<AppEntry> all;
     private LinearLayout listBox;
+    private LinearLayout bannerBox;
     private int expanded = -1;
 
     @Override
@@ -47,6 +48,7 @@ public class MainActivity extends Activity {
         styleBars();
         setContentView(buildRoot());
         fillList();
+        checkUpdate(false);
     }
 
     private void styleBars() {
@@ -72,6 +74,10 @@ public class MainActivity extends Activity {
         scroll.addView(root);
 
         root.addView(buildHeader());
+
+        bannerBox = new LinearLayout(this);
+        bannerBox.setOrientation(LinearLayout.VERTICAL);
+        root.addView(bannerBox);
 
         TextView section = text("适配应用", 13, SUB, false);
         section.setPadding(dp(4), dp(22), 0, dp(10));
@@ -129,16 +135,73 @@ public class MainActivity extends Activity {
         tip.setLineSpacing(dp(4), 1f);
         foot.addView(tip);
 
+        LinearLayout links = new LinearLayout(this);
+        links.setOrientation(LinearLayout.HORIZONTAL);
+        links.setGravity(Gravity.CENTER);
+
+        TextView update = text("检查更新", 14, ACCENT, true);
+        update.setPadding(dp(16), dp(12), dp(16), dp(8));
+        update.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                checkUpdate(true);
+            }
+        });
+        links.addView(update);
+
         TextView link = text("打开 LSPosed", 14, ACCENT, true);
-        link.setGravity(Gravity.CENTER);
         link.setPadding(dp(16), dp(12), dp(16), dp(8));
         link.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 openLsposed();
             }
         });
-        foot.addView(link);
+        links.addView(link);
+        foot.addView(links);
         return foot;
+    }
+
+    // ------------------------------------------------------------- 更新
+
+    private void checkUpdate(final boolean manual) {
+        if (manual) {
+            Toast.makeText(this, "正在检查更新…", Toast.LENGTH_SHORT).show();
+        }
+        UpdateChecker.check(this, new UpdateChecker.Callback() {
+            public void onResult(boolean hasUpdate, String version,
+                                 String url, String error) {
+                if (hasUpdate) {
+                    showUpdateBanner(version, url);
+                    if (manual) {
+                        Toast.makeText(MainActivity.this,
+                                "发现新版本 " + version, Toast.LENGTH_SHORT).show();
+                    }
+                } else if (manual) {
+                    Toast.makeText(MainActivity.this,
+                            error != null ? error : "已是最新版本",
+                            Toast.LENGTH_LONG).show();
+                }
+            }
+        });
+    }
+
+    private void showUpdateBanner(final String version, final String url) {
+        bannerBox.removeAllViews();
+        TextView banner = text("发现新版本 " + version + " · 点击下载安装",
+                15, 0xFFFFFFFF, true);
+        banner.setGravity(Gravity.CENTER);
+        banner.setBackground(round(ACCENT, dp(16)));
+        banner.setPadding(dp(16), dp(14), dp(16), dp(14));
+        banner.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                UpdateChecker.downloadAndInstall(
+                        MainActivity.this, url, version);
+            }
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(18);
+        bannerBox.addView(banner, lp);
     }
 
     // ------------------------------------------------------------- 应用列表
@@ -258,7 +321,7 @@ public class MainActivity extends Activity {
             PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
             return pi.versionName;
         } catch (Throwable t) {
-            return "4.24";
+            return "4.28";
         }
     }
 
