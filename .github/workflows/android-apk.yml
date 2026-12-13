@@ -3,7 +3,7 @@ name: 落雨去广告 · Build APK
 # 本模块不用 Gradle：build.sh 直接用 aapt / javac / d8(dx) / apksigner 打包签名。
 # 触发方式与「落念看球」仓库一致：push 到相关路径即自动出 APK，并发布到 latest Release。
 
-"on":
+on:
   workflow_dispatch:
   push:
     branches: [ main ]
@@ -20,9 +20,6 @@ name: 落雨去广告 · Build APK
 permissions:
   contents: write
 
-concurrency:
-  group: apk-build-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   build:
