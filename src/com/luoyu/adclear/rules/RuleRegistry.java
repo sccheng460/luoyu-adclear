@@ -20,6 +20,7 @@ public final class RuleRegistry {
         RULES.add(new CoolApkRule());
         RULES.add(new CainiaoRule());
         RULES.add(new DongQiuDiRule());  // com.dongqiudi.news 懂球帝（爱加密，SDK 层拦截）
+        RULES.add(new TieLu12306Rule()); // com.MobileTicket 铁路12306（梆加固，倍孜 SDK 层拦截）
         // RULES.add(new Mu3icRule());   // com.robb3n.mu3ic    Mu3ic
         // RULES.add(new DoubanRule());  // com.douban.frodo    豆瓣
 

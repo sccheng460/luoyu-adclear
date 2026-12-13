@@ -59,6 +59,11 @@ public class AppEntry {
             return "已预留作用域与规则位\n"
                  + "尚未编写具体 hook，等待 APK 分析。";
         }
+        if ("com.MobileTicket".equals(pkg)) {
+            return "开屏广告 · 倍孜 BeiZi 加载入口已断\n"
+                 + "跳过方式：回调加载失败走正常跳过分支\n"
+                 + "只拦广告，不碰登录/购票/支付";
+        }
         return "已注册规则";
     }
 

@@ -427,37 +427,80 @@ public class RuleContext {
         return false;
     }
 
-    /** 在被拦方法的参数里找广告监听器，回调其失败方法（签名匹配才调） */
+    /**
+     * 在被拦方法的参数里找广告监听器，回调其失败方法（签名匹配才调）。
+     * 参数里没有时再扫 thisObject 的监听器字段——倍孜等 SDK 的
+     * loadAd() 无参，监听器经 setAdListener 存在字段里。
+     */
     private static void notifyLoadError(Param param) {
-        if (param.args == null) return;
-        String[] names = {"onError", "onAdError", "onAdFailed", "onLoadFail",
-                "onSplashAdLoadFail", "onAdLoadFail", "onFailed"};
-        for (Object arg : param.args) {
-            if (arg == null) continue;
-            for (Method m : arg.getClass().getMethods()) {
-                boolean match = false;
-                for (String n : names) {
-                    if (n.equals(m.getName())) { match = true; break; }
-                }
-                if (!match) continue;
-                Class<?>[] pt = m.getParameterTypes();
+        if (param.args != null) {
+            for (Object arg : param.args) {
+                if (arg != null && invokeLoadError(arg)) return;
+            }
+        }
+        Object self = param.thisObject;
+        if (self == null) return;
+        for (Class<?> c = self.getClass(); c != null && c != Object.class;
+             c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers())) continue;
                 try {
-                    if (pt.length == 2 && pt[0] == int.class && pt[1] == String.class) {
-                        m.invoke(arg, 0, "blocked by AdPass");
-                        return;
-                    }
-                    if (pt.length == 1 && pt[0] == String.class) {
-                        m.invoke(arg, "blocked by AdPass");
-                        return;
-                    }
-                    if (pt.length == 0) {
-                        m.invoke(arg);
+                    f.setAccessible(true);
+                    Object v = f.get(self);
+                    if (v != null && v != self && isListenerLike(v)
+                            && invokeLoadError(v)) {
                         return;
                     }
                 } catch (Throwable ignore) {
                 }
             }
         }
+    }
+
+    /** 类/父类/接口名带 Listener 才当广告监听器，避免误调业务对象 */
+    private static boolean isListenerLike(Object v) {
+        for (Class<?> c = v.getClass(); c != null && c != Object.class;
+             c = c.getSuperclass()) {
+            if (c.getName().contains("Listener")) return true;
+            for (Class<?> i : c.getInterfaces()) {
+                if (i.getName().contains("Listener")) return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean invokeLoadError(Object listener) {
+        String[] names = {"onError", "onAdError", "onAdFailed", "onLoadFail",
+                "onSplashAdLoadFail", "onAdLoadFail", "onFailed",
+                "onAdFailedToLoad"};
+        for (Method m : listener.getClass().getMethods()) {
+            boolean match = false;
+            for (String n : names) {
+                if (n.equals(m.getName())) { match = true; break; }
+            }
+            if (!match) continue;
+            Class<?>[] pt = m.getParameterTypes();
+            try {
+                if (pt.length == 2 && pt[0] == int.class && pt[1] == String.class) {
+                    m.invoke(listener, 0, "blocked by AdPass");
+                    return true;
+                }
+                if (pt.length == 1 && pt[0] == String.class) {
+                    m.invoke(listener, "blocked by AdPass");
+                    return true;
+                }
+                if (pt.length == 1 && pt[0] == int.class) {
+                    m.invoke(listener, 0);
+                    return true;
+                }
+                if (pt.length == 0) {
+                    m.invoke(listener);
+                    return true;
+                }
+            } catch (Throwable ignore) {
+            }
+        }
+        return false;
     }
 
     static Object defaultFor(Param param) {

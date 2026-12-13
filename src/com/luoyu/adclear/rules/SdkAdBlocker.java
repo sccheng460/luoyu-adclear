@@ -83,6 +83,27 @@ final class SdkAdBlocker {
                 "com.sigmob.windad.rewardVideo.WindRewardVideoAd"}) {
             TARGETS.put(cls, new String[]{"loadAd", "loadAdWithSlotId", "load"});
         }
+        // ---- 倍孜 BeiZi（铁路12306 5.9.6.8 实测唯一广告 SDK）----
+        // SplashAd 构造即加载、无 loadAd，拦 showAd 兜底并回调失败走跳过；
+        // NewSplashAd/SplashUnifiedAd 走 loadAd。v2 命名空间为新版 SDK
+        // 在 manifest 里的 activity 包名，公开 API 类一并覆盖、缺失自动跳过。
+        for (String cls : new String[]{
+                "com.beizi.ad.SplashAd",
+                "com.beizi.ad.v2.SplashAd"}) {
+            TARGETS.put(cls, new String[]{"showAd"});
+        }
+        for (String cls : new String[]{
+                "com.beizi.ad.NewSplashAd",
+                "com.beizi.ad.SplashUnifiedAd",
+                "com.beizi.ad.v2.NewSplashAd",
+                "com.beizi.ad.v2.SplashUnifiedAd",
+                "com.beizi.ad.InterstitialAd",
+                "com.beizi.ad.NativeAd",
+                "com.beizi.ad.BannerAdView",
+                "com.beizi.ad.NewRewardVideoAd",
+                "com.beizi.ad.UnifiedCustomAd"}) {
+            TARGETS.put(cls, new String[]{"loadAd"});
+        }
         // 不拦各 SDK 的 init：未初始化时部分应用会 NPE，拦加载入口足够
     }
 
