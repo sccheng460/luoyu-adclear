@@ -35,10 +35,10 @@ public class AppEntry {
     /** 每个应用拦截了哪些广告位，展开卡片时显示 */
     private static String detailOf(String pkg) {
         if ("com.leisu.sports".equals(pkg)) {
-            return "开屏广告 · 开屏页竞价格式已断\n"
-                 + "插屏广告 · ScreenAdHelper 加载入口\n"
+            return "开屏广告 · 加载入口已断，不发起竞价\n"
+                 + "插屏广告 · ScreenAdHelper 入口已断\n"
                  + "详情页原生广告卡片\n"
-                 + "跳过方式：走原生 n1() 进主页";
+                 + "跳过方式：原生 n1()，退后台回来再跳";
         }
         if ("com.fcbox.hivebox".equals(pkg)) {
             return "开屏广告 · 竞价 SDK 全部断开\n"

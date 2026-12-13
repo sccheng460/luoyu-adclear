@@ -71,6 +71,7 @@ public final class UpdateChecker {
 
     public static void check(final Activity activity, final Callback cb) {
         final String current = currentVersion(activity);
+        cleanupOldApks(activity.getApplicationContext(), current);
         new Thread(new Runnable() {
             public void run() {
                 String version = null, url = null, error = null;
@@ -200,6 +201,7 @@ public final class UpdateChecker {
                                     final String version, final long size,
                                     boolean force, StateListener l) {
         final Context app = activity.getApplicationContext();
+        cleanupOldApks(app, currentVersion(activity), version);
         listener = l;
         activeActivity = activity;
         activeVersion = version;
@@ -410,6 +412,47 @@ public final class UpdateChecker {
                     && app.getPackageName().equals(pi.packageName);
         } catch (Throwable t) {
             return false;
+        }
+    }
+
+    /**
+     * 清理下载目录里攒下的旧版本安装包：只保留当前版本、正在下载/
+     * 待安装的最新版（keepVersions + prefs 里记录的下载/已拉起版本），
+     * 其余 luoyu-adclear-*.apk 与 AdPass-*.apk 删掉。失败静默，
+     * 不影响检查/下载/安装流程。
+     */
+    private static void cleanupOldApks(Context app, String... keepVersions) {
+        try {
+            File dir = app.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+            if (dir == null) return;
+            java.util.Set<String> keep = new java.util.HashSet<>();
+            for (String v : keepVersions) {
+                if (v != null) keep.add(v);
+            }
+            SharedPreferences sp = prefs(app);
+            String dl = sp.getString("dl_version", null);
+            if (dl != null) keep.add(dl);
+            String launched = sp.getString("auto_launched", null);
+            // 待安装的最新版才保留；已装上的旧记录不留包
+            if (launched != null && keepVersions.length > 0
+                    && keepVersions[0] != null
+                    && compareVersion(launched, keepVersions[0]) > 0) {
+                keep.add(launched);
+            }
+            File[] files = dir.listFiles();
+            if (files == null) return;
+            Pattern old = Pattern.compile(
+                    "^(?:luoyu-adclear|AdPass)-([0-9]+(?:\\.[0-9]+)*)\\.apk$");
+            for (File f : files) {
+                Matcher m = old.matcher(f.getName());
+                if (m.matches() && !keep.contains(m.group(1))) {
+                    try {
+                        f.delete();
+                    } catch (Throwable ignore) {
+                    }
+                }
+            }
+        } catch (Throwable ignore) {
         }
     }
 

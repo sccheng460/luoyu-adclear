@@ -6,7 +6,7 @@
 每个 App 一套独立的 hook 策略，单条规则异常不影响其它 App。
 
 - 包名：`com.luoyu.adclear`
-- 当前版本：**4.42**（versionCode 54）
+- 当前版本：**4.43**（versionCode 55）
 - 运行环境：需要支持 libxposed 现代 API 102 的 LSPosed（4.29 起从旧版 API 82 迁移）
 - 架构：libxposed `XposedModule.onPackageReady` 入口 + 规则注册表，模块元数据在 `META-INF/xposed/`
 
@@ -52,8 +52,8 @@ adb shell am force-stop com.leisu.sports
 不需要 Android Studio，也不需要 Gradle。只依赖 `javac`、`dx`、`aapt`、`apksigner`。
 
 ```bash
-./build.sh 4.42 54      # 版本号 versionCode
-# 产物：dist/luoyu-adclear-4.42.apk
+./build.sh 4.43 55      # 版本号 versionCode
+# 产物：dist/luoyu-adclear-4.43.apk
 ```
 
 依赖：
