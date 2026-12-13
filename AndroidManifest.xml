@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.luoyu.adclear"
-    android:versionCode="50"
-    android:versionName="4.38">
+    android:versionCode="51"
+    android:versionName="4.39">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="33" />
 
@@ -22,6 +22,7 @@
         <package android:name="com.MobileTicket" />
         <package android:name="ctrip.android.view" />
         <package android:name="com.dragon.read" />
+        <package android:name="info.muge.appshare" />
     </queries>
 
     <application

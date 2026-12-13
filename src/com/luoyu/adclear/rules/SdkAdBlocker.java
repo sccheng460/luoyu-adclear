@@ -125,6 +125,21 @@ final class SdkAdBlocker {
         TARGETS.put("com.insightvision.openadsdk.template.rendering.splash.SplashExpressAd",
                 new String[]{"createAdFromToken"});
 
+        // ---- TradPlus 聚合（AppShare 5.1.5 实测 1501 类）----
+        // 应用层入口 TPSplash/TPNative/TPBanner/TPInterstitial，
+        // 下游 AnyThink/穿山甲/优量汇/快手经其调度；失败回调
+        // onAdLoadFailed 由 RuleContext 触发 mAdListener 字段。
+        // 不拦 TPReward 激励（积分任务相关）。
+        for (String cls : new String[]{
+                "com.tradplus.ads.open.splash.TPSplash",
+                "com.tradplus.ads.open.nativead.TPNative",
+                "com.tradplus.ads.open.nativead.TPNativeSplash",
+                "com.tradplus.ads.open.nativead.TPNativeBanner",
+                "com.tradplus.ads.open.banner.TPBanner",
+                "com.tradplus.ads.open.interstitial.TPInterstitial"}) {
+            TARGETS.put(cls, new String[]{"loadAd", "showAd"});
+        }
+
         // UBIX（菜鸟 844 类）manager 全是接口，实现类混淆，
         // 走下方工厂实现类发现，不进 TARGETS。
         // 不拦各 SDK 的 init：未初始化时部分应用会 NPE，拦加载入口足够
