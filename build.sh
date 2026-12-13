@@ -30,11 +30,11 @@ WORK="$ROOT/build"
 rm -rf "$WORK"
 mkdir -p "$WORK/classes" "$WORK/dex" "$WORK/stage" "$ROOT/dist"
 
-echo "==> 0/7 生成图标（tools/make_icon.py，缺 PIL 时用仓库现有 PNG）"
-if python3 -c "import PIL" >/dev/null 2>&1; then
-  python3 tools/make_icon.py "$ROOT" >/dev/null && echo "图标已生成"
+echo "==> 0/7 生成图标（tools/MakeIcon.java，纯 JDK）"
+if command -v java >/dev/null 2>&1; then
+  java -Djava.awt.headless=true tools/MakeIcon.java "$ROOT" >/dev/null && echo "图标已生成"
 else
-  echo "无 PIL，跳过图标生成，使用 res/ 现有图标"
+  echo "无 java，跳过图标生成，使用 res/ 现有图标"
 fi
 
 echo "==> 1/7 写版本号 $VER ($VCODE)"

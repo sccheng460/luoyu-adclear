@@ -1,12 +1,12 @@
 # 落念ad · LuonianAd
 
-> 原名「落雨去广告」，4.24 起更名为落念ad；包名 `com.luoyu.adclear` 与仓库名不变，可覆盖安装。
+> 原名「落雨去广告」，4.25 起更名为落念ad；包名 `com.luoyu.adclear` 与仓库名不变，可覆盖安装。
 
 多 App 合一的去广告 Xposed / LSPosed 模块。一个模块、一个开关面板，按包名分发规则，
 每个 App 一套独立的 hook 策略，单条规则异常不影响其它 App。
 
 - 包名：`com.luoyu.adclear`
-- 当前版本：**4.24**（versionCode 36）
+- 当前版本：**4.25**（versionCode 36）
 - 运行环境：Android 7.0+（minSdk 24），需要 LSPosed / EdXposed（xposedminversion 93）
 - 架构：经典 `IXposedHookLoadPackage` 入口 + 规则注册表
 
@@ -49,8 +49,8 @@ adb shell am force-stop com.leisu.sports
 不需要 Android Studio，也不需要 Gradle。只依赖 `javac`、`dx`、`aapt`、`apksigner`。
 
 ```bash
-./build.sh 4.24 36      # 版本号 versionCode
-# 产物：dist/luoyu-adclear-4.24.apk
+./build.sh 4.25 36      # 版本号 versionCode
+# 产物：dist/luoyu-adclear-4.25.apk
 ```
 
 依赖：
