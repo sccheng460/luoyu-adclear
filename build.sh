@@ -47,7 +47,8 @@ elif command -v dx >/dev/null 2>&1; then
   dx --dex --output="$WORK/dex/classes.dex" "$WORK/classes"
 elif command -v d8 >/dev/null 2>&1; then
   # 新版 build-tools 移除了 dx，用 d8 直接吃 .class 文件
-  d8 --lib "$ANDROID_JAR" --output "$WORK/dex" $(find "$WORK/classes" -name '*.class')
+  d8 --lib "$ANDROID_JAR" --lib libs/api-82.jar --lib libs/libxposed-api.jar \
+     --output "$WORK/dex" $(find "$WORK/classes" -name '*.class')
 else
   echo "找不到 dx 或 d8（需要 android build-tools）"; exit 1
 fi
