@@ -2,6 +2,7 @@ package com.luoyu.adclear;
 
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.graphics.drawable.Drawable;
 
@@ -17,13 +18,17 @@ public class AppEntry {
     public final String displayName;
     public final Drawable icon;
     public final boolean installed;
+    /** 本机安装版本号，未安装为 null */
+    public final String installedVersion;
     public final String detail;
 
-    private AppEntry(String pkg, String name, Drawable icon, boolean installed) {
+    private AppEntry(String pkg, String name, Drawable icon, boolean installed,
+                     String installedVersion) {
         this.packageName = pkg;
         this.displayName = name;
         this.icon = icon;
         this.installed = installed;
+        this.installedVersion = installedVersion;
         this.detail = detailOf(pkg);
     }
 
@@ -75,12 +80,19 @@ public class AppEntry {
             String pkg = rule.packageName();
             try {
                 ApplicationInfo ai = pm.getApplicationInfo(pkg, 0);
+                String ver = null;
+                try {
+                    PackageInfo pi = pm.getPackageInfo(pkg, 0);
+                    ver = pi.versionName;
+                } catch (Throwable ignore) {
+                }
                 list.add(new AppEntry(pkg,
                         pm.getApplicationLabel(ai).toString(),
-                        pm.getApplicationIcon(ai), true));
+                        pm.getApplicationIcon(ai), true,
+                        ver != null ? ver : ""));
             } catch (Throwable t) {
                 // 未安装：仍然列出来，方便用户知道支持哪些
-                list.add(new AppEntry(pkg, rule.displayName(), null, false));
+                list.add(new AppEntry(pkg, rule.displayName(), null, false, null));
             }
         }
         return list;

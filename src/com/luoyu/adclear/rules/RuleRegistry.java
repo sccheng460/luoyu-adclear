@@ -19,8 +19,8 @@ public final class RuleRegistry {
         RULES.add(new CtripRule());      // ctrip.android.view  携程旅行（自研 adlib，Presenter 入口拦截）
         RULES.add(new CoolApkRule());
         RULES.add(new CainiaoRule());
-        RULES.add(new DongQiuDiRule());  // com.dongqiudi.news 懂球帝（爱加密，SDK 层拦截）
         RULES.add(new TieLu12306Rule()); // com.MobileTicket 铁路12306（梆加固，倍孜 SDK 层拦截）
+        // RULES.add(new DongQiuDiRule()); // com.dongqiudi.news 懂球帝已停用（2026-12-13 用户不要了，源码保留不注册）
         // RULES.add(new Mu3icRule());   // com.robb3n.mu3ic    Mu3ic
         // RULES.add(new DoubanRule());  // com.douban.frodo    豆瓣
 

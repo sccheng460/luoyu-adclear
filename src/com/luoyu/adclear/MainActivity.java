@@ -41,6 +41,13 @@ public class MainActivity extends Activity {
     private LinearLayout bannerBox;
     private int expanded = -1;
 
+    // 更新横幅状态
+    private String updVersion;
+    private String updUrl;
+    private long updSize;
+    private boolean updReady;
+    private boolean updFailed;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -162,39 +169,66 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------- 更新
 
+    /** 打开即自动检查：有新版自动下载，下完自动弹安装确认；失败静默。 */
     private void checkUpdate(final boolean manual) {
-        if (manual) {
-            Toast.makeText(this, "正在检查更新…", Toast.LENGTH_SHORT).show();
-        }
+        showBanner("正在检查更新…", false);
         UpdateChecker.check(this, new UpdateChecker.Callback() {
             public void onResult(boolean hasUpdate, String version,
-                                 String url, String error) {
+                                 String url, long size, String error) {
                 if (hasUpdate) {
-                    showUpdateBanner(version, url);
+                    updVersion = version;
+                    updUrl = url;
+                    updSize = size;
+                    updReady = false;
+                    updFailed = false;
+                    UpdateChecker.autoDownload(MainActivity.this, url,
+                            version, size, false, stateListener);
+                } else {
+                    bannerBox.removeAllViews();
                     if (manual) {
                         Toast.makeText(MainActivity.this,
-                                "发现新版本 " + version, Toast.LENGTH_SHORT).show();
+                                error != null ? error : "已是最新版本",
+                                Toast.LENGTH_LONG).show();
                     }
-                } else if (manual) {
-                    Toast.makeText(MainActivity.this,
-                            error != null ? error : "已是最新版本",
-                            Toast.LENGTH_LONG).show();
                 }
             }
         });
     }
 
-    private void showUpdateBanner(final String version, final String url) {
+    private final UpdateChecker.StateListener stateListener =
+            new UpdateChecker.StateListener() {
+                public void onState(String text, boolean ready,
+                                    boolean failed) {
+                    updReady = ready;
+                    updFailed = failed;
+                    showBanner(text, ready || failed);
+                }
+            };
+
+    private void showBanner(String label, boolean clickable) {
         bannerBox.removeAllViews();
-        TextView banner = text("发现新版本 " + version + " · 点击下载安装",
-                15, 0xFFFFFFFF, true);
+        TextView banner = text(label, 15, 0xFFFFFFFF, true);
         banner.setGravity(Gravity.CENTER);
-        banner.setBackground(round(ACCENT, dp(16)));
+        banner.setBackground(round(clickable ? ACCENT : 0xFF5FB3A6, dp(16)));
         banner.setPadding(dp(16), dp(14), dp(16), dp(14));
         banner.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
-                UpdateChecker.downloadAndInstall(
-                        MainActivity.this, url, version);
+                if (updVersion == null) return;
+                if (updReady) {
+                    if (!UpdateChecker.installIfReady(
+                            MainActivity.this, updVersion, updSize)) {
+                        updReady = false;
+                        UpdateChecker.autoDownload(MainActivity.this, updUrl,
+                                updVersion, updSize, true, stateListener);
+                    }
+                } else if (updFailed) {
+                    updFailed = false;
+                    UpdateChecker.autoDownload(MainActivity.this, updUrl,
+                            updVersion, updSize, true, stateListener);
+                } else {
+                    Toast.makeText(MainActivity.this, "正在下载，稍等一下",
+                            Toast.LENGTH_SHORT).show();
+                }
             }
         });
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -239,7 +273,9 @@ public class MainActivity extends Activity {
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
         texts.addView(text(e.displayName, 16, TEXT, false));
-        TextView pkg = text(e.packageName + (e.installed ? "" : " · 未安装"),
+        TextView pkg = text(e.installed
+                        ? "已安装 " + e.installedVersion
+                        : "未安装",
                 12, e.installed ? SUB : PINK, false);
         pkg.setPadding(0, dp(2), 0, 0);
         texts.addView(pkg);
@@ -269,7 +305,7 @@ public class MainActivity extends Activity {
             lineLp.topMargin = dp(12);
             card.addView(line, lineLp);
 
-            TextView detail = text(e.detail, 13, SUB, false);
+            TextView detail = text(e.packageName + "\n" + e.detail, 13, SUB, false);
             detail.setLineSpacing(dp(4), 1f);
             detail.setPadding(0, dp(10), 0, dp(2));
             card.addView(detail);

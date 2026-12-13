@@ -8,6 +8,9 @@ import com.luoyu.adclear.RuleContext;
 
 
 /**
+ * 【已停用 2026-12-13】用户不要懂球帝了：RuleRegistry 不再注册、
+ * scope.list 已移除，本文件仅保留源码不引用不生效。
+ *
  * 懂球帝 com.dongqiudi.news 8.7.5 —— 去广告
  *
  * 应用被爱加密加固（assets/ijiami.dat + s/h/e/l/l 壳），业务代码静态不可见，
