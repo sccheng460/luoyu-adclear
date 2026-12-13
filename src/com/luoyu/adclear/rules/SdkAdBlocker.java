@@ -104,6 +104,29 @@ final class SdkAdBlocker {
                 "com.beizi.ad.UnifiedCustomAd"}) {
             TARGETS.put(cls, new String[]{"loadAd"});
         }
+        // ---- 美数 MeiShu（菜鸟 8.11 实测 1731 类，SDK 竞价 dsp 之一）----
+        // Loader 构造时传监听器，loadAd 无参/带 token，失败回调
+        // onAdError(AdErrorInfo) 由 RuleContext 传 null 触发。
+        for (String cls : new String[]{
+                "com.meishu.sdk.core.ad.splash.SplashAdLoader",
+                "com.meishu.sdk.core.ad.banner.BannerAdLoader",
+                "com.meishu.sdk.core.ad.interstitial.InterstitialAdLoader",
+                "com.meishu.sdk.core.ad.reward.RewardVideoLoader",
+                "com.meishu.sdk.core.ad.recycler.RecyclerMixAdLoader",
+                "com.meishu.sdk.core.ad.draw.DrawAdLoader",
+                "com.meishu.sdk.core.ad.fullscreenvideo.FullScreenVideoAdLoader",
+                "com.meishu.sdk.core.ad.paster.PasterAdLoader"}) {
+            TARGETS.put(cls, new String[]{"loadAd", "loadAndShow"});
+        }
+
+        // ---- 优酷/泛钛 FanTi insightvision（菜鸟 YK 渠道，733 类）----
+        // token 渲染型：createAdFromToken 返回 null 后调用方判空抛异常，
+        // 被其 try/catch 转 onLoadFail 走跳过（菜鸟 YKSplashManager 实测）。
+        TARGETS.put("com.insightvision.openadsdk.template.rendering.splash.SplashExpressAd",
+                new String[]{"createAdFromToken"});
+
+        // UBIX（菜鸟 844 类）manager 全是接口，实现类混淆，
+        // 走下方工厂实现类发现，不进 TARGETS。
         // 不拦各 SDK 的 init：未初始化时部分应用会 NPE，拦加载入口足够
     }
 
@@ -114,6 +137,7 @@ final class SdkAdBlocker {
     private static volatile boolean attachHooked;
     private static volatile boolean lifecycleHooked;
     private static volatile boolean ttDiscoveryHooked;
+    private static volatile boolean ubixDiscoveryHooked;
     private static final java.util.concurrent.atomic.AtomicInteger retryCount =
             new java.util.concurrent.atomic.AtomicInteger();
     private static final ThreadLocal<Boolean> installing = new ThreadLocal<>();
@@ -154,6 +178,7 @@ final class SdkAdBlocker {
                 }
             }
             registerTtImplDiscovery(ctx);
+            registerUbixImplDiscovery(ctx);
             ctx.log("SdkAdBlocker: 已安装 " + INSTALLED.size() + "/" + totalTargets()
                     + " 个加载拦截（进程=" + ctx.processName + "）");
         } finally {
@@ -223,6 +248,61 @@ final class SdkAdBlocker {
             ctx.log("SdkAdBlocker: 穿山甲 Manager 实现类 " + managerClass.getName());
         } catch (Throwable t) {
             ctx.log("SdkAdBlocker: 穿山甲 Manager hook 失败 " + t);
+        }
+    }
+
+    /**
+     * UBIX manager 全是接口（UBiXSplashManager 等），实现类混淆。
+     * 运行时发现：UBiXAdManager.create* 工厂返回值类即实现类，
+     * 对其逐个 hook load* 加载方法，失败回调 onAdLoadFailed(AdError)
+     * 由 RuleContext 传 null 触发（菜鸟侧实现 @Nullable 判空）。
+     */
+    private static void registerUbixImplDiscovery(final RuleContext ctx) {
+        if (ubixDiscoveryHooked) return;
+        Class<?> factory = ctx.findClassOrNull(
+                "com.ubix.ssp.open.manager.UBiXAdManager");
+        if (factory == null) return;
+        String[] creators = {"createSpreadAd", "createBannerAd",
+                "createInterstitialAd", "createNativeAd",
+                "createNativeExpressAd", "createRewardVideoAd"};
+        boolean any = false;
+        for (String creator : creators) {
+            try {
+                if (ctx.hookAllAfter(factory, creator,
+                        new RuleContext.AfterBody() {
+                            @Override
+                            public void run(RuleContext.Param param) {
+                                Object impl = param.getResult();
+                                if (impl == null) return;
+                                hookUbixImpl(ctx, impl.getClass());
+                            }
+                        })) {
+                    any = true;
+                }
+            } catch (Throwable ignore) {
+            }
+        }
+        if (any) {
+            ubixDiscoveryHooked = true;
+            ctx.log("SdkAdBlocker: UBIX 实现类发现已挂载");
+        }
+    }
+
+    private static void hookUbixImpl(final RuleContext ctx, Class<?> impl) {
+        String[] methods = {"loadAd", "loadSplashAd", "loadBiddingAd",
+                "loadBannerAd", "loadInterstitialAd", "loadNativeAd",
+                "loadNativeExpressAd", "loadRewardVideoAd"};
+        int done = 0;
+        for (String m : methods) {
+            String k = keyOf(impl.getName(), m, impl.getClassLoader());
+            if (!INSTALLED.contains(k) && ctx.block(impl, m)) {
+                INSTALLED.add(k);
+                done++;
+            }
+        }
+        if (done > 0) {
+            ctx.log("SdkAdBlocker: UBIX 实现类 " + impl.getName()
+                    + " 已拦截 " + done + " 个加载方法");
         }
     }
 

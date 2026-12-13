@@ -6,7 +6,7 @@
 每个 App 一套独立的 hook 策略，单条规则异常不影响其它 App。
 
 - 包名：`com.luoyu.adclear`
-- 当前版本：**4.32**（versionCode 42）
+- 当前版本：**4.33**（versionCode 45）
 - 运行环境：需要支持 libxposed 现代 API 102 的 LSPosed（4.29 起从旧版 API 82 迁移）
 - 架构：libxposed `XposedModule.onPackageReady` 入口 + 规则注册表，模块元数据在 `META-INF/xposed/`
 
@@ -19,7 +19,7 @@
 | 雷速体育 | `com.leisu.sports` | ✅ 可用 | 开屏 + 插屏 + 详情页原生广告卡片 |
 | 丰巢管家 | `com.fcbox.hivebox` | ⚠️ 部分可用 | 开屏竞价、首页弹窗、摇一摇误触；首页横幅靠 XBanner 列表过滤 |
 | 酷安 | `com.coolapk.market` | ✅ 可用 | 易盾加固，走 SDK 层拦截（穿山甲 / Sigmob） |
-| 菜鸟 | `com.cainiao.wireless` | ✅ 可用 | 爱加密加固，走 SDK 层拦截（穿山甲 / Sigmob / 优量汇） |
+| 菜鸟 | `com.cainiao.wireless` | ✅ 开屏 | SDK 层拦截（穿山甲 / 优量汇 / 美数 / UBIX / 优酷泛钛）+ 开屏决策层三路报空（RTB / 阿里妈妈自渲染）+ 缓存预览禁用 + AdsActivity 兜底 |
 | 懂球帝 | `com.dongqiudi.news` | ✅ 规则已接入 | 爱加密加固 + 自研 tobid 聚合；SDK 层拦截 + 广告 Activity 模式拦截兜底 |
 | 铁路12306 | `com.MobileTicket` | ✅ 规则已接入 | 梆加固，倍孜 BeiZi 开屏 SDK 层拦截 |
 | 携程旅行 | `ctrip.android.view` | ✅ 开屏 | 自研 adlib，Presenter 请求入口拦 + onNoAd 原生跳过，不碰启动链 |
@@ -50,8 +50,8 @@ adb shell am force-stop com.leisu.sports
 不需要 Android Studio，也不需要 Gradle。只依赖 `javac`、`dx`、`aapt`、`apksigner`。
 
 ```bash
-./build.sh 4.32 42      # 版本号 versionCode
-# 产物：dist/luoyu-adclear-4.32.apk
+./build.sh 4.33 45      # 版本号 versionCode
+# 产物：dist/luoyu-adclear-4.33.apk
 ```
 
 依赖：

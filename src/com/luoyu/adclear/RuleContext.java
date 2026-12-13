@@ -472,7 +472,8 @@ public class RuleContext {
     private static boolean invokeLoadError(Object listener) {
         String[] names = {"onError", "onAdError", "onAdFailed", "onLoadFail",
                 "onSplashAdLoadFail", "onAdLoadFail", "onFailed",
-                "onAdFailedToLoad"};
+                "onAdFailedToLoad", "onAdLoadFailed", "onLoadFailed",
+                "onAdRenderFail", "onRenderFail"};
         for (Method m : listener.getClass().getMethods()) {
             boolean match = false;
             for (String n : names) {
@@ -495,6 +496,12 @@ public class RuleContext {
                 }
                 if (pt.length == 0) {
                     m.invoke(listener);
+                    return true;
+                }
+                // 美数 onAdError(AdErrorInfo) / UBIX onAdLoadFailed(AdError)：
+                // 自定义错误类型传 null（菜鸟侧实现均 @Nullable 判空）
+                if (pt.length == 1 && !pt[0].isPrimitive()) {
+                    m.invoke(listener, new Object[]{null});
                     return true;
                 }
             } catch (Throwable ignore) {
