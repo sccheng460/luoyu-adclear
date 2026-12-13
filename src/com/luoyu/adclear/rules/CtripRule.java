@@ -20,11 +20,13 @@ import java.util.concurrent.atomic.AtomicInteger;
  *     HomeSplashAdBusPresenter.requestAdView()
  *       → Bus.asyncCallData("adsdk/displaySplashAd")
  *       → ctrip.android.adlib（携程自研广告层，无第三方广告 SDK）
- *         门面 xa.a 的 D/f/h/g/C 加载展示入口
- *         管理器 ctrip.android.adlib.nativead.manager.t.t0(...) 展示入口
  *     无广告/超时分支：adsdk/cancelSplash + Presenter.onNoAd()（原生跳过）
  *
- * 策略：只拦广告请求/展示入口，立即走原生 onNoAd() 无广告分支；
+ * 策略（4.32 收窄）：只拦 Presenter 开屏请求/成功回调，立即走原生
+ * onNoAd() 无广告分支。4.31 曾加拦 adlib 门面 xa.a 的 D/f/h/g/C 与
+ * 管理器 t.t0，真机闪退：h/g 被拦后 adlib 未完成 Context 初始化，
+ * 首页信息流广告初始化 nativead.view.a 时 Context 为 null 崩溃
+ * （ExceptionInInitializerError）。故 adlib 门面/管理器一律放行，
  * 不拦业务启动、隐私、权限、订票支付任何路径，不改静态开关。
  * Robust/PatchProxy 存在，hook 作用于方法本身，不依赖内部实现。
  */
@@ -34,8 +36,6 @@ public class CtripRule implements AppRule {
 
     private static final String SPLASH_PRESENTER =
             "ctrip.android.publicproduct.home.business.ad.splash.HomeSplashAdBusPresenter";
-    private static final String AD_MANAGER = "ctrip.android.adlib.nativead.manager.t";
-    private static final String AD_FACADE = "xa.a";
 
     private static final Set<String> INSTALLED = new HashSet<>();
     private static final AtomicInteger RETRIES = new AtomicInteger();
@@ -53,7 +53,7 @@ public class CtripRule implements AppRule {
     @Override
     public void apply(final RuleContext ctx) {
         int n = install(ctx);
-        ctx.log("携程开屏拦截已安装 " + n + " 处（Presenter/adlib 入口，不碰启动链）");
+        ctx.log("携程开屏拦截已安装 " + n + " 处（仅 Presenter 入口，不碰启动链/adlib 初始化）");
         // 携程动态 dex/分包加载，类可能后到：Activity onCreate 时有界重试补装
         try {
             ctx.hookAllBefore(Activity.class, "onCreate", new RuleContext.BeforeBody() {
@@ -101,18 +101,6 @@ public class CtripRule implements AppRule {
                 }
             });
             if (ok) count++; else unmark(SPLASH_PRESENTER, "onGetAdViewSuccess");
-        }
-
-        // 3) adlib 门面加载/展示入口（static，block 会通知监听器加载失败）
-        for (String m : new String[]{"D", "f", "h", "g", "C"}) {
-            if (mark(AD_FACADE, m)) {
-                if (ctx.block(AD_FACADE, m)) count++; else unmark(AD_FACADE, m);
-            }
-        }
-
-        // 4) adlib 管理器展示入口 t0（只拦展示，不拦单字母生命周期方法）
-        if (mark(AD_MANAGER, "t0")) {
-            if (ctx.block(AD_MANAGER, "t0")) count++; else unmark(AD_MANAGER, "t0");
         }
 
         return count;

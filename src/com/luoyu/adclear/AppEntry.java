@@ -44,7 +44,7 @@ public class AppEntry {
         }
         if ("ctrip.android.view".equals(pkg)) {
             return "开屏广告 · 首页 Presenter 请求入口已断\n"
-                 + "自研 adlib 门面/展示入口兜底拦截\n"
+                 + "只拦 Presenter 入口，不碰 adlib 初始化\n"
                  + "跳过方式：走原生 onNoAd() 无广告分支\n"
                  + "不碰启动链与订票支付业务";
         }

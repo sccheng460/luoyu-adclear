@@ -23,6 +23,12 @@ public class Hook extends XposedModule {
         if (pkg == null) return;
         AppRule rule = RuleRegistry.forPackage(pkg);
         if (rule == null) return;
+        // 只对主进程装规则：广告都在主进程，子进程（推送/编译等）装 hook
+        // 只会增加干扰与崩溃面（携程 hbcompilev2/pushsdk 子进程实测）。
+        if (processName != null && !processName.equals(pkg)) {
+            Logger.log(rule.displayName() + " 子进程跳过，进程=" + processName);
+            return;
+        }
         if (!Config.isEnabledInHook(null, pkg)) {
             Logger.log(rule.displayName() + " 开关已关闭，跳过");
             return;
