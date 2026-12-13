@@ -75,6 +75,11 @@ public class AppEntry {
                  + "失败回调走无广告分支，信息流不插广告\n"
                  + "只拦广告，不碰聊天/匹配";
         }
+        if ("com.baidu.netdisk".equals(pkg)) {
+            return "开屏广告 · 决策闸门 isShowSplash 强制不展示\n"
+                 + "热启动开屏一并关，展示入口回调完成兜底\n"
+                 + "只拦广告，不碰会员/限速/文件传输";
+        }
         if ("com.MobileTicket".equals(pkg)) {
             return "开屏广告 · 倍孜 BeiZi 加载入口已断\n"
                  + "跳过方式：回调加载失败走正常跳过分支\n"

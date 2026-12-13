@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.luoyu.adclear"
-    android:versionCode="52"
-    android:versionName="4.40">
+    android:versionCode="53"
+    android:versionName="4.41">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="33" />
 
@@ -24,6 +24,7 @@
         <package android:name="com.dragon.read" />
         <package android:name="info.muge.appshare" />
         <package android:name="cn.soulapp.android" />
+        <package android:name="com.baidu.netdisk" />
     </queries>
 
     <application
