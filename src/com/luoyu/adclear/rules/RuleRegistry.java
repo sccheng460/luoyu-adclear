@@ -16,7 +16,7 @@ public final class RuleRegistry {
         // ===== 已接入(作用域内)=====
         RULES.add(new LeiSuRule());
         RULES.add(new FengChaoRule());
-        // RULES.add(new CtripRule());   // ctrip.android.view  携程旅行
+        RULES.add(new CtripRule());      // ctrip.android.view  携程旅行（自研 adlib，Presenter 入口拦截）
         RULES.add(new CoolApkRule());
         RULES.add(new CainiaoRule());
         RULES.add(new DongQiuDiRule());  // com.dongqiudi.news 懂球帝（爱加密，SDK 层拦截）

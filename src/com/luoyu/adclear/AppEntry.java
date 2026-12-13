@@ -43,10 +43,10 @@ public class AppEntry {
                  + "跳过方式：原生 e0() 三段兜底";
         }
         if ("ctrip.android.view".equals(pkg)) {
-            return "当前为稳定模式，暂不注入 hook\n"
-                 + "原因：Robust/PatchProxy 加固 + 异步启动链路，\n"
-                 + "粗粒度拦截会导致启动失败。\n"
-                 + "等定位到安全的展示层入口后恢复。";
+            return "开屏广告 · 首页 Presenter 请求入口已断\n"
+                 + "自研 adlib 门面/展示入口兜底拦截\n"
+                 + "跳过方式：走原生 onNoAd() 无广告分支\n"
+                 + "不碰启动链与订票支付业务";
         }
         if ("com.douban.frodo".equals(pkg)) {
             return "开屏广告 · f33.q 聚合入口已断（立即回无广告）\n"
