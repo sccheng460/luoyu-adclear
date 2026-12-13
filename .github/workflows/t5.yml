@@ -1,0 +1,15 @@
+name: T5 readversion
+on: [workflow_dispatch, push]
+jobs:
+  b:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read version from AndroidManifest
+        id: ver
+        run: |
+          VER=$(grep -oP 'android:versionName="\K[^"]+' AndroidManifest.xml | head -1)
+          VCODE=$(grep -oP 'android:versionCode="\K[0-9]+' AndroidManifest.xml | head -1)
+          echo "ver=$VER" >> "$GITHUB_OUTPUT"
+          echo "vcode=$VCODE" >> "$GITHUB_OUTPUT"
+      - run: echo done
