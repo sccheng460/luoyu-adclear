@@ -23,7 +23,7 @@ import android.widget.Toast;
 import java.util.List;
 
 /**
- * 落念ad —— 主界面（原落雨去广告）
+ * AdPass —— 主界面（落雨和念念共创，原落雨去广告）
  * 单页浅色版：标题 + 状态一行 + 适配应用列表，不再分 Tab。
  */
 public class MainActivity extends Activity {
@@ -103,7 +103,7 @@ public class MainActivity extends Activity {
 
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
-        texts.addView(text("落念ad", 28, TEXT, true));
+        texts.addView(text("AdPass", 28, TEXT, true));
 
         int installed = 0;
         for (AppEntry e : all) {
