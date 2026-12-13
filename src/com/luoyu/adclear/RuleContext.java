@@ -35,23 +35,39 @@ public class RuleContext {
         }
     }
 
+    /** 换一个 ClassLoader 的上下文（加固壳解密后 app 的 loader 才看得见真实类） */
+    public RuleContext withClassLoader(ClassLoader cl) {
+        return new RuleContext(cl, packageName, processName);
+    }
+
     public boolean block(final String className, final String methodName) {
         Class<?> clz = findClassOrNull(className);
         if (clz == null) {
             return false;
         }
+        return block(clz, methodName);
+    }
+
+    /** 直接对已加载的 Class 对象拦截（类不在本上下文 loader 里时用，如插件 loader） */
+    public boolean block(final Class<?> clz, final String methodName) {
+        if (clz == null) {
+            return false;
+        }
+        final String className = clz.getName();
         try {
-            XposedBridge.hookAllMethods(clz, methodName, new XC_MethodReplacement() {
-                @Override
-                protected Object replaceHookedMethod(MethodHookParam param) {
-                    try {
-                        log(className + "." + methodName + "() blocked");
-                    } catch (Throwable ignore) {
-                    }
-                    return defaultFor(param);
-                }
-            });
-            return true;
+            java.util.Set<XC_MethodHook.Unhook> hooks =
+                    XposedBridge.hookAllMethods(clz, methodName, new XC_MethodReplacement() {
+                        @Override
+                        protected Object replaceHookedMethod(MethodHookParam param) {
+                            try {
+                                log(className + "." + methodName + "() blocked");
+                            } catch (Throwable ignore) {
+                            }
+                            return defaultFor(param);
+                        }
+                    });
+            // hookAllMethods 找不到同名方法时返回空集，不能算安装成功
+            return hooks != null && !hooks.isEmpty();
         } catch (Throwable t) {
             return false;
         }

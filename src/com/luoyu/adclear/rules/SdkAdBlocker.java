@@ -1,54 +1,183 @@
 package com.luoyu.adclear.rules;
 
-import com.luoyu.adclear.AppRule;
+import android.content.Context;
+
 import com.luoyu.adclear.RuleContext;
+
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+
+import de.robv.android.xposed.XC_MethodHook;
+import de.robv.android.xposed.XposedBridge;
 
 /**
  * SDK 层通用广告拦截。
  *
- * 适用场景：应用自身做了加固（酷安=网易易盾，菜鸟=爱加密），
+ * 适用场景：应用自身做了加固（酷安=网易易盾，菜鸟/懂球帝=爱加密），
  * 业务代码无法静态分析，但第三方广告 SDK 的类名是公开的、不会混淆，
  * 因此直接在 SDK 的加载入口上拦截。
+ *
+ * 4.22 酷安 16.7.1 复盘（APK 实测）：
+ * 1. 聚合层漏拦——酷安实际走 AnyThink/TopOn（com.anythink，2347 类，
+ *    含 toutiao/gdt/adx/myoffer 等 network adapter）+ 穿山甲 GroMore
+ *    （CoolapkGMCustomSplashLoader / CoolapkTOCustomSplashAdapter）
+ *    + 小米 Mimo（com.miui.zeus.mimo）+ TT/GDT/XM 自渲染 loader。
+ *    旧版只拦下游穿山甲/优量汇，AnyThink 自有网络（adx/myoffer/
+ *    directly）与 Mimo 的广告根本不经过被拦入口。Sigmob 在酷安里
+ *    只有字符串引用、无类定义，旧规则对它等于空拦。
+ * 2. 加固壳时序——易盾壳 dex 只有 30 个 class_defs，真实代码在
+ *    MyApplication.attachBaseContext 解密后才进 ClassLoader；
+ *    handleLoadPackage 时 findClass 全部失败且旧代码静默返回，
+ *    连穿山甲/优量汇的拦截都可能没装上。
+ *
+ * 对策：立即尝试 + Application.attach 后用 app loader 重试 +
+ * ClassLoader.loadClass 懒安装（目标类一被加载就补 hook，
+ * 插件 loader 里的类也覆盖），并登记已安装项防重复 hook。
  */
 final class SdkAdBlocker {
 
-    /** 穿山甲 */
-    private static final String TT_AD_NATIVE = "com.bytedance.sdk.openadsdk.TTAdNative";
-    private static final String TT_AD_SDK = "com.bytedance.sdk.openadsdk.TTAdSdk";
+    /** 目标类 -> 要拦的加载方法（hookAllMethods 覆盖全部重载） */
+    private static final Map<String, String[]> TARGETS = new LinkedHashMap<>();
 
-    /** Sigmob */
-    private static final String SG_SPLASH = "com.sigmob.windad.splash.WindSplashAd";
-    private static final String SG_NATIVE = "com.sigmob.windad.nativead.WindNativeAd";
-    private static final String SG_INTERSTITIAL = "com.sigmob.windad.interstitial.WindInterstitialAd";
-    private static final String SG_REWARD = "com.sigmob.windad.rewardVideo.WindRewardVideoAd";
+    static {
+        // ---- 穿山甲（含 GroMore 聚合的下游入口）----
+        TARGETS.put("com.bytedance.sdk.openadsdk.TTAdNative", new String[]{
+                "loadSplashAd", "loadFeedAd", "loadNativeAd", "loadExpressFeedAd",
+                "loadDrawFeedAd", "loadFullScreenVideoAd", "loadRewardVideoAd",
+                "loadInteractionExpressAd", "loadStream", "loadNativeExpressAd",
+                "loadBannerExpressAd"});
 
-    /** 优量汇 */
-    private static final String GDT_SPLASH = "com.qq.e.ads.splash.SplashAD";
-    private static final String GDT_NATIVE = "com.qq.e.ads.nativ.NativeUnifiedAD";
+        // ---- AnyThink / TopOn 聚合 ----
+        TARGETS.put("com.anythink.splashad.api.ATSplashAd", new String[]{"loadAd"});
+        TARGETS.put("com.anythink.nativead.api.ATNative", new String[]{"makeAdRequest"});
+        TARGETS.put("com.anythink.banner.api.ATBannerView", new String[]{"loadAd"});
+        TARGETS.put("com.anythink.interstitial.api.ATInterstitial", new String[]{"load"});
+        TARGETS.put("com.anythink.rewardvideo.api.ATRewardVideoAd", new String[]{"load"});
+
+        // ---- 优量汇（开屏/原生/模板/插屏/横幅/激励）----
+        TARGETS.put("com.qq.e.ads.splash.SplashAD", new String[]{"loadFullScreenAD"});
+        TARGETS.put("com.qq.e.ads.nativ.NativeUnifiedAD", new String[]{"loadData"});
+        TARGETS.put("com.qq.e.ads.nativ.NativeExpressAD", new String[]{"loadData"});
+        TARGETS.put("com.qq.e.ads.interstitial2.UnifiedInterstitialAD", new String[]{"loadAD"});
+        TARGETS.put("com.qq.e.ads.banner2.UnifiedBannerView", new String[]{"loadAD"});
+        TARGETS.put("com.qq.e.ads.rewardvideo.RewardVideoAD", new String[]{"loadAD"});
+
+        // ---- 小米 Mimo ----
+        for (String cls : new String[]{
+                "com.miui.zeus.mimo.sdk.SplashAd",
+                "com.miui.zeus.mimo.sdk.FeedAd",
+                "com.miui.zeus.mimo.sdk.BannerAd",
+                "com.miui.zeus.mimo.sdk.InterstitialAd",
+                "com.miui.zeus.mimo.sdk.NativeAd",
+                "com.miui.zeus.mimo.sdk.RewardVideoAd",
+                "com.miui.zeus.mimo.sdk.TemplateAd"}) {
+            TARGETS.put(cls, new String[]{"loadAd", "load"});
+        }
+
+        // ---- Sigmob（酷安无此类，菜鸟/懂球帝保留）----
+        for (String cls : new String[]{
+                "com.sigmob.windad.splash.WindSplashAd",
+                "com.sigmob.windad.nativead.WindNativeAd",
+                "com.sigmob.windad.interstitial.WindInterstitialAd",
+                "com.sigmob.windad.rewardVideo.WindRewardVideoAd"}) {
+            TARGETS.put(cls, new String[]{"loadAd", "loadAdWithSlotId", "load"});
+        }
+        // 不拦各 SDK 的 init：未初始化时部分应用会 NPE，拦加载入口足够
+    }
+
+    /** 已成功安装的 "类名#方法" */
+    private static final Set<String> INSTALLED =
+            Collections.synchronizedSet(new HashSet<String>());
+    private static volatile boolean watcherInstalled;
+    private static volatile boolean attachHooked;
 
     private SdkAdBlocker() {
     }
 
-    static void apply(RuleContext ctx) {
-        // ---- 穿山甲：所有广告加载入口 ----
-        for (String m : new String[]{
-                "loadSplashAd", "loadFeedAd", "loadNativeAd", "loadExpressFeedAd",
-                "loadDrawFeedAd", "loadFullScreenVideoAd", "loadRewardVideoAd",
-                "loadInteractionExpressAd", "loadStream", "loadNativeExpressAd"}) {
-            ctx.block(TT_AD_NATIVE, m);
-        }
-        // 初始化直接跳过：SDK 未初始化时后续 load 全部失败，从源头掐断
-        // 不拦 init：部分应用在 SDK 未初始化时会 NPE
+    static void apply(final RuleContext ctx) {
+        installAll(ctx);
+        registerLoadClassWatcher(ctx);
+        registerAttachRetry(ctx);
+    }
 
-        // ---- Sigmob ----
-        for (String cls : new String[]{SG_SPLASH, SG_NATIVE, SG_INTERSTITIAL, SG_REWARD}) {
-            ctx.block(cls, "loadAd");
-            ctx.block(cls, "loadAdWithSlotId");
-            ctx.block(cls, "load");
+    private static void installAll(RuleContext ctx) {
+        int total = 0;
+        for (Map.Entry<String, String[]> e : TARGETS.entrySet()) {
+            for (String m : e.getValue()) {
+                total++;
+                String key = e.getKey() + "#" + m;
+                if (INSTALLED.contains(key)) {
+                    continue;
+                }
+                if (ctx.block(e.getKey(), m)) {
+                    INSTALLED.add(key);
+                }
+            }
         }
+        ctx.log("SdkAdBlocker: 已安装 " + INSTALLED.size() + "/" + total
+                + " 个加载拦截（进程=" + ctx.processName + "）");
+    }
 
-        // ---- 优量汇 ----
-        ctx.block(GDT_SPLASH, "loadFullScreenAD");
-        ctx.block(GDT_NATIVE, "loadData");
+    /** 目标类被任何 ClassLoader 加载时立刻补 hook，解决加固壳/插件 loader 时序 */
+    private static void registerLoadClassWatcher(final RuleContext ctx) {
+        if (watcherInstalled) {
+            return;
+        }
+        watcherInstalled = true;
+        try {
+            XposedBridge.hookAllMethods(ClassLoader.class, "loadClass", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    try {
+                        if (!(param.args[0] instanceof String)
+                                || !(param.getResult() instanceof Class)) {
+                            return;
+                        }
+                        String name = (String) param.args[0];
+                        String[] methods = TARGETS.get(name);
+                        if (methods == null) {
+                            return;
+                        }
+                        Class<?> clz = (Class<?>) param.getResult();
+                        for (String m : methods) {
+                            String key = name + "#" + m;
+                            if (!INSTALLED.contains(key) && ctx.block(clz, m)) {
+                                INSTALLED.add(key);
+                                ctx.log("SdkAdBlocker: 懒安装 " + key);
+                            }
+                        }
+                    } catch (Throwable ignore) {
+                    }
+                }
+            });
+        } catch (Throwable t) {
+            watcherInstalled = false;
+            ctx.log("SdkAdBlocker: loadClass 监听安装失败 " + t);
+        }
+    }
+
+    /** 壳解密完成（Application.attach）后用 app 的 loader 再装一遍 */
+    private static void registerAttachRetry(final RuleContext ctx) {
+        if (attachHooked) {
+            return;
+        }
+        attachHooked = true;
+        boolean ok = ctx.after("android.app.Application", "attach",
+                new RuleContext.AfterBody() {
+                    @Override
+                    public void run(XC_MethodHook.MethodHookParam param) {
+                        try {
+                            Context appCtx = (Context) param.args[0];
+                            installAll(ctx.withClassLoader(appCtx.getClassLoader()));
+                        } catch (Throwable ignore) {
+                        }
+                    }
+                });
+        if (!ok) {
+            attachHooked = false;
+        }
     }
 }
