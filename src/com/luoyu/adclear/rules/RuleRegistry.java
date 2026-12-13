@@ -22,6 +22,7 @@ public final class RuleRegistry {
         RULES.add(new TieLu12306Rule()); // com.MobileTicket 铁路12306（梆加固，倍孜 SDK 层拦截）
         RULES.add(new FanQieRule());     // com.dragon.read 番茄免费小说（阅读页底部横幅，不碰金币激励）
         RULES.add(new AppShareRule());   // info.muge.appshare AppShare（TradPlus 开屏/原生卡，不碰激励）
+        RULES.add(new SoulRule());       // cn.soulapp.android Soul（广场信息流广告，穿山甲/优量汇 SDK 层拦截）
         // RULES.add(new ZhongGuoYiDongRule()); // 中国移动已停用（2026-12-13 反注入进程自杀闪退，用户放弃，源码保留不注册）
         // RULES.add(new DongQiuDiRule()); // com.dongqiudi.news 懂球帝已停用（2026-12-13 用户不要了，源码保留不注册）
         // RULES.add(new Mu3icRule());   // com.robb3n.mu3ic    Mu3ic

@@ -70,6 +70,11 @@ public class AppEntry {
                  + "详情页广告卡 · TPNative 原生广告已断\n"
                  + "只拦开屏/原生/横幅/插屏，不碰激励与下载";
         }
+        if ("cn.soulapp.android".equals(pkg)) {
+            return "广场信息流广告帖 · 穿山甲/优量汇加载入口已断\n"
+                 + "失败回调走无广告分支，信息流不插广告\n"
+                 + "只拦广告，不碰聊天/匹配";
+        }
         if ("com.MobileTicket".equals(pkg)) {
             return "开屏广告 · 倍孜 BeiZi 加载入口已断\n"
                  + "跳过方式：回调加载失败走正常跳过分支\n"
