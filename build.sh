@@ -14,7 +14,7 @@ cd "$ROOT"
 export JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-17-openjdk-arm64}"
 export PATH="$JAVA_HOME/bin:/usr/lib/android-sdk/build-tools/debian:$PATH"
 AAPT="${AAPT:-aapt}"
-DX="${DX:-dx}"
+DX="${DX:-}"   # 留空则自动探测：优先 dx，其次 d8（新版 build-tools 只有 d8）
 
 # android.jar 自动探测：优先环境变量，其次本机 libs/，最后 Android SDK platforms
 if [ -z "${ANDROID_JAR:-}" ]; then
@@ -41,7 +41,17 @@ javac -source 8 -target 8 -nowarn \
   -d "$WORK/classes" $(find src -name '*.java')
 
 echo "==> 3/6 转 dex"
-"$DX" --dex --output="$WORK/dex/classes.dex" "$WORK/classes"
+if [ -n "$DX" ]; then
+  "$DX" --dex --output="$WORK/dex/classes.dex" "$WORK/classes"
+elif command -v dx >/dev/null 2>&1; then
+  dx --dex --output="$WORK/dex/classes.dex" "$WORK/classes"
+elif command -v d8 >/dev/null 2>&1; then
+  # 新版 build-tools 移除了 dx，用 d8 直接吃 .class 文件
+  d8 --lib "$ANDROID_JAR" --lib libs/api-82.jar --lib libs/libxposed-api.jar \
+     --output "$WORK/dex" $(find "$WORK/classes" -name '*.class')
+else
+  echo "找不到 dx 或 d8（需要 android build-tools）"; exit 1
+fi
 
 echo "==> 4/6 打包资源 + assets"
 cp -r res "$WORK/stage/res"

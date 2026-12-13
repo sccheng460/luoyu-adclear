@@ -4,7 +4,7 @@
 每个 App 一套独立的 hook 策略，单条规则异常不影响其它 App。
 
 - 包名：`com.luoyu.adclear`
-- 当前版本：**4.18**（versionCode 30）
+- 当前版本：**4.21**（versionCode 33）
 - 运行环境：Android 7.0+（minSdk 24），需要 LSPosed / EdXposed（xposedminversion 93）
 - 架构：经典 `IXposedHookLoadPackage` 入口 + 规则注册表
 
@@ -18,6 +18,7 @@
 | 丰巢管家 | `com.fcbox.hivebox` | ⚠️ 部分可用 | 开屏竞价、首页弹窗、摇一摇误触；首页横幅靠 XBanner 列表过滤 |
 | 酷安 | `com.coolapk.market` | ✅ 可用 | 易盾加固，走 SDK 层拦截（穿山甲 / Sigmob） |
 | 菜鸟 | `com.cainiao.wireless` | ✅ 可用 | 爱加密加固，走 SDK 层拦截（穿山甲 / Sigmob / 优量汇） |
+| 懂球帝 | `com.dongqiudi.news` | ✅ 规则已接入 | 爱加密加固 + 自研 tobid 聚合；SDK 层拦截 + 广告 Activity 模式拦截兜底 |
 | 携程旅行 | `ctrip.android.view` | ⏸ 稳定模式 | Robust 加固，暂不注入，规则源码保留 |
 | 豆瓣 | `com.douban.frodo` | ⏸ 已移出作用域 | 规则源码保留，恢复只需改两处 |
 | 番茄免费小说 | `com.dragon.read` | 🧩 占位 | 待分析 APK |
@@ -46,8 +47,8 @@ adb shell am force-stop com.leisu.sports
 不需要 Android Studio，也不需要 Gradle。只依赖 `javac`、`dx`、`aapt`、`apksigner`。
 
 ```bash
-./build.sh 4.18 30      # 版本号 versionCode
-# 产物：dist/luoyu-adclear-4.18.apk
+./build.sh 4.21 33      # 版本号 versionCode
+# 产物：dist/luoyu-adclear-4.21.apk
 ```
 
 依赖：
@@ -64,6 +65,18 @@ apt-get install -y openjdk-17-jdk-headless android-sdk-build-tools apksigner zip
 
 已核对：用本脚本重建 4.18，`classes.dex`、`resources.arsc`、`assets/xposed_init`
 与线上 APK 逐字节一致，只有签名块时间戳不同。
+
+## 自动构建（GitHub Actions）
+
+和「落念看球」仓库同一套思路：**push 即自动出 APK**，并发布到 `latest` Release，手机可以直接下载覆盖安装。
+
+- 工作流：`.github/workflows/android-apk.yml`
+- 触发：push 到 `main` 且改动命中 `src/`、`res/`、`assets/`、`libs/*.jar`、`AndroidManifest.xml`、`build.sh`、`VERSION`，或手动 `workflow_dispatch`。
+- 签名：用固定 keystore（`ANDROID_KEYSTORE_BASE64` secret 注入，别名 `key`、密码 `android`），**证书 SHA-256 与历史版本一致**，可直接覆盖升级。
+- 产物：`luoyu-adclear-<版本>.apk`（带版本号）+ `luoyu-adclear.apk`（无版本号稳定链接）+ `SHA256SUMS`。
+- 下载：Releases 页 `latest` → `https://github.com/sccheng460/luoyu-adclear/releases/latest`
+
+> 发版流程：改好源码 → 改 `AndroidManifest.xml` 的 `versionName`/`versionCode` 与 `VERSION` → `git push` → Actions 自动构建并更新 Release。
 
 ---
 
