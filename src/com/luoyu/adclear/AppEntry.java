@@ -61,8 +61,9 @@ public class AppEntry {
                  + "跳过方式：走应用自身 noSplash 分支进主页";
         }
         if ("com.dragon.read".equals(pkg)) {
-            return "已预留作用域与规则位\n"
-                 + "尚未编写具体 hook，等待 APK 分析。";
+            return "阅读页底部横幅 · 请求入口已断\n"
+                 + "展示决策 checkCanShowBanner 强制不可展示\n"
+                 + "只拦底部横幅，不碰金币激励与阅读书架";
         }
         if ("com.MobileTicket".equals(pkg)) {
             return "开屏广告 · 倍孜 BeiZi 加载入口已断\n"
