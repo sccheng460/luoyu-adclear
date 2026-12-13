@@ -33,11 +33,22 @@ import java.util.regex.Pattern;
  * 自动用系统 DownloadManager 下载，下载完成自动拉起系统安装器
  * （系统安装确认那一下无法免）。同一版本不重复下载、不重复自动拉起，
  * 之后靠横幅点击安装。纯 framework API，无第三方依赖。
+ *
+ * GitHub 在国内直连慢（挂代理也慢），检查与下载都走镜像优先：
+ * gh-proxy.com → ghproxy.net → GitHub 原链，失败/卡住自动换下一个源。
+ * 下载文件照旧校验大小+包名+versionName，镜像劫持也过不了校验。
  */
 public final class UpdateChecker {
 
     private static final String API =
             "https://api.github.com/repos/sccheng460/luoyu-adclear/releases/tags/latest";
+    /** 国内直连镜像前缀，依次尝试，最后回退 GitHub 原链。 */
+    private static final String[] MIRRORS = {
+            "https://gh-proxy.com/",
+            "https://ghproxy.net/",
+    };
+    /** 下载无进度超过此时长判定卡住，换下一个源。 */
+    private static final long STALL_MS = 60000;
     private static final Pattern ASSET =
             Pattern.compile("^luoyu-adclear-([0-9]+(?:\\.[0-9]+)*)\\.apk$");
     private static final String PREFS = "adpass_update";
@@ -65,7 +76,7 @@ public final class UpdateChecker {
                 String version = null, url = null, error = null;
                 long size = 0;
                 try {
-                    JSONObject rel = new JSONObject(httpGet(API));
+                    JSONObject rel = new JSONObject(httpGetAny(API));
                     JSONArray assets = rel.optJSONArray("assets");
                     if (assets != null) {
                         for (int i = 0; i < assets.length(); i++) {
@@ -84,7 +95,7 @@ public final class UpdateChecker {
                         error = "未找到安装包";
                     }
                 } catch (Throwable t) {
-                    error = "检查失败，请确认网络（GitHub 可能需要代理）";
+                    error = "检查失败，请确认网络";
                 }
                 final boolean has = error == null
                         && compareVersion(version, current) > 0;
@@ -115,6 +126,27 @@ public final class UpdateChecker {
         r.close();
         c.disconnect();
         return sb.toString();
+    }
+
+    /** 镜像优先依次尝试，最后 GitHub 原链；全失败抛最后一个异常。 */
+    private static String httpGetAny(String url) throws Exception {
+        Exception last = null;
+        for (String src : sources(url)) {
+            try {
+                return httpGet(src);
+            } catch (Exception e) {
+                last = e;
+            }
+        }
+        throw last;
+    }
+
+    /** 镜像前缀 + 原 URL 依次排列，最后是原 URL 本身。 */
+    private static String[] sources(String url) {
+        String[] out = new String[MIRRORS.length + 1];
+        for (int i = 0; i < MIRRORS.length; i++) out[i] = MIRRORS[i] + url;
+        out[MIRRORS.length] = url;
+        return out;
     }
 
     static int compareVersion(String a, String b) {
@@ -148,8 +180,14 @@ public final class UpdateChecker {
     // ------------------------------------------------------------- 自动下载
 
     private static StateListener listener;
+    private static Activity activeActivity;
     private static String activeVersion;
+    private static String[] activeSources;
+    private static int sourceIndex;
+    private static long activeSize;
     private static long activeId = -1;
+    private static long lastDone = -1;
+    private static long lastProgressAt;
     private static boolean receiverOn;
     private static final Handler handler = new Handler(Looper.getMainLooper());
 
@@ -163,7 +201,11 @@ public final class UpdateChecker {
                                     boolean force, StateListener l) {
         final Context app = activity.getApplicationContext();
         listener = l;
+        activeActivity = activity;
         activeVersion = version;
+        activeSources = sources(url);
+        sourceIndex = 0;
+        activeSize = size;
 
         File apk = apkFile(app, version);
         if (isUsable(app, apk, version, size)) {
@@ -182,8 +224,17 @@ public final class UpdateChecker {
             return;
         }
 
+        startDownload(app, activity);
+    }
+
+    /** 按当前 sourceIndex 的源入队下载；入队失败直接换下一个源。 */
+    private static void startDownload(final Context app,
+                                      final Activity activity) {
+        String version = activeVersion;
+        File apk = apkFile(app, version);
         if (apk.exists()) apk.delete();
-        DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
+        DownloadManager.Request req = new DownloadManager.Request(
+                Uri.parse(activeSources[sourceIndex]));
         req.setTitle("AdPass " + version);
         req.setDescription("正在下载更新");
         req.setNotificationVisibility(
@@ -197,14 +248,30 @@ public final class UpdateChecker {
         try {
             activeId = dm.enqueue(req);
         } catch (Throwable t) {
-            emit("新版 " + version + " 下载启动失败 · 点击重试", false, true);
+            fallback(app, activity);
             return;
         }
-        sp.edit().putString("dl_version", version)
+        lastDone = -1;
+        lastProgressAt = System.currentTimeMillis();
+        prefs(app).edit().putString("dl_version", version)
                 .putLong("dl_id", activeId).apply();
         emit("发现新版 " + version + " · 下载中…", false, false);
         ensureReceiver(app);
         poll(activity);
+    }
+
+    /** 当前源失败/卡住：还有下一个源就换源重试，否则报失败等手动重试。 */
+    private static void fallback(Context app, Activity activity) {
+        if (activeSources != null
+                && sourceIndex + 1 < activeSources.length) {
+            sourceIndex++;
+            emit("发现新版 " + activeVersion + " · 切换下载源重试…",
+                    false, false);
+            startDownload(app, activity);
+        } else {
+            emit("新版 " + activeVersion + " 下载失败 · 点击重试",
+                    false, true);
+        }
     }
 
     /** 横幅点击：已下载好则拉起安装；失败状态由界面重新走 autoDownload。 */
@@ -245,12 +312,13 @@ public final class UpdateChecker {
         if (version == null) return;
         int status = queryStatus(app, activeId);
         if (status != DownloadManager.STATUS_SUCCESSFUL) {
-            emit("新版 " + version + " 下载失败 · 点击重试", false, true);
+            fallback(app, activeActivity);
             return;
         }
         File apk = apkFile(app, version);
-        if (!apk.exists() || apk.length() == 0) {
-            emit("新版 " + version + " 下载文件异常 · 点击重试", false, true);
+        // 镜像文件同样校验大小+包名+versionName，不过校验换源重下
+        if (!isUsable(app, apk, version, activeSize)) {
+            fallback(app, activeActivity);
             return;
         }
         prefs(app).edit().remove("dl_version").remove("dl_id").apply();
@@ -280,6 +348,19 @@ public final class UpdateChecker {
                             DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
                     long total = cur.getLong(cur.getColumnIndexOrThrow(
                             DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
+                    if (done != lastDone) {
+                        lastDone = done;
+                        lastProgressAt = System.currentTimeMillis();
+                    } else if (System.currentTimeMillis() - lastProgressAt
+                            > STALL_MS) {
+                        // 卡住无进度：取消当前下载，换下一个源
+                        try {
+                            dm.remove(activeId);
+                        } catch (Throwable ignore) {
+                        }
+                        fallback(app, activity);
+                        return;
+                    }
                     if (total > 0 && activeVersion != null) {
                         emit("发现新版 " + activeVersion + " · 下载中 "
                                 + (done * 100 / total) + "%", false, false);
