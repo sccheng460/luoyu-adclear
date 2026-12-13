@@ -6,8 +6,6 @@ import android.content.Intent;
 import com.luoyu.adclear.AppRule;
 import com.luoyu.adclear.RuleContext;
 
-import de.robv.android.xposed.XC_MethodHook;
-import de.robv.android.xposed.XposedHelpers;
 
 /**
  * 懂球帝 com.dongqiudi.news 8.7.5 —— 去广告
@@ -87,16 +85,17 @@ public class DongQiuDiRule implements AppRule {
     /** 在 Activity 启动源头按类名模式拦截广告页，不依赖 SDK 类名 */
     private static void hookAdActivityLaunch(RuleContext ctx) {
         // 应用进程内的 Instrumentation：execStartActivity 是所有 Activity 启动的必经之路
-        XposedHelpers.findAndHookMethod(
-                "android.app.Instrumentation", ctx.classLoader,
+        ctx.hookBeforeExact(
+                "android.app.Instrumentation",
                 "execStartActivity",
-                android.app.Activity.class,
-                android.os.IBinder.class,
-                android.content.Intent.class,
-                android.os.Bundle.class,
-                new XC_MethodHook() {
+                new Class<?>[]{
+                        android.app.Activity.class,
+                        android.os.IBinder.class,
+                        android.content.Intent.class,
+                        android.os.Bundle.class},
+                new RuleContext.BeforeBody() {
                     @Override
-                    protected void beforeHookedMethod(MethodHookParam param) {
+                    public void run(RuleContext.Param param) {
                         Intent intent = (Intent) param.args[2];
                         if (intent == null) {
                             return;
@@ -114,13 +113,13 @@ public class DongQiuDiRule implements AppRule {
                 });
 
         // 部分路径走 Activity.startActivity(Intent) 直接分发
-        XposedHelpers.findAndHookMethod(
-                "android.app.Activity", ctx.classLoader,
+        ctx.hookBeforeExact(
+                "android.app.Activity",
                 "startActivity",
-                android.content.Intent.class,
-                new XC_MethodHook() {
+                new Class<?>[]{android.content.Intent.class},
+                new RuleContext.BeforeBody() {
                     @Override
-                    protected void beforeHookedMethod(MethodHookParam param) {
+                    public void run(RuleContext.Param param) {
                         Intent intent = (Intent) param.args[0];
                         if (intent == null) {
                             return;

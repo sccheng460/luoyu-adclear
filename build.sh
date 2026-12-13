@@ -44,7 +44,7 @@ grep -E 'versionCode|versionName' AndroidManifest.xml | head -2
 
 echo "==> 2/7 编译 java"
 javac -source 8 -target 8 -nowarn \
-  -cp "$ANDROID_JAR:libs/api-82.jar:libs/libxposed-api.jar" \
+  -cp "$ANDROID_JAR:libs/libxposed-api.jar" \
   -d "$WORK/classes" $(find src -name '*.java')
 
 echo "==> 3/7 转 dex"
@@ -54,7 +54,7 @@ elif command -v dx >/dev/null 2>&1; then
   dx --dex --output="$WORK/dex/classes.dex" "$WORK/classes"
 elif command -v d8 >/dev/null 2>&1; then
   # 新版 build-tools 移除了 dx，用 d8 直接吃 .class 文件
-  d8 --lib "$ANDROID_JAR" --lib libs/api-82.jar --lib libs/libxposed-api.jar \
+  d8 --lib "$ANDROID_JAR" --lib libs/libxposed-api.jar \
      --output "$WORK/dex" $(find "$WORK/classes" -name '*.class')
 else
   echo "找不到 dx 或 d8（需要 android build-tools）"; exit 1
@@ -63,6 +63,7 @@ fi
 echo "==> 4/7 打包资源 + assets"
 cp -r res "$WORK/stage/res"
 cp -r assets "$WORK/stage/assets"
+rm -f "$WORK/stage/assets/xposed_init"   # 旧版入口声明，现代 API 不再使用
 cp AndroidManifest.xml "$WORK/stage/AndroidManifest.xml"
 "$AAPT" package -f \
   -M "$WORK/stage/AndroidManifest.xml" \
@@ -74,6 +75,12 @@ cp AndroidManifest.xml "$WORK/stage/AndroidManifest.xml"
 echo "==> 5/7 补 classes.dex（aapt package 不会自动打入，漏了就是空壳）"
 cp "$WORK/dex/classes.dex" "$WORK/classes.dex"
 ( cd "$WORK" && "$AAPT" add -f unsigned.apk classes.dex )
+echo "==> 5.5/7 补 META-INF/xposed 现代模块元数据"
+mkdir -p "$WORK/META-INF/xposed"
+cp "$ROOT/META-INF/xposed/java_init.list" "$ROOT/META-INF/xposed/module.prop" \
+   "$ROOT/META-INF/xposed/scope.list" "$WORK/META-INF/xposed/"
+( cd "$WORK" && "$AAPT" add -f unsigned.apk \
+    META-INF/xposed/java_init.list META-INF/xposed/module.prop META-INF/xposed/scope.list )
 
 echo "==> 6/7 zipalign 对齐（resources.arsc 未对齐时 Android 11+ 拒绝安装）"
 zipalign -p -f 4 "$WORK/unsigned.apk" "$WORK/aligned.apk"

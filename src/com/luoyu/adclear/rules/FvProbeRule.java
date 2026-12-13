@@ -3,8 +3,6 @@ package com.luoyu.adclear.rules;
 import com.luoyu.adclear.AppRule;
 import com.luoyu.adclear.RuleContext;
 
-import de.robv.android.xposed.XC_MethodHook;
-import de.robv.android.xposed.XposedBridge;
 
 /**
  * 探针：dump "Fuck for VIP"（me.neko.fckvip）的规则表
@@ -43,7 +41,7 @@ public class FvProbeRule implements AppRule {
         // hookMethods 是静态 Map，clinit 执行完后 dump 全部 key
         ctx.after(HOOK_IMPL, "<clinit>", new RuleContext.AfterBody() {
             @Override
-            public void run(XC_MethodHook.MethodHookParam param) {
+            public void run(RuleContext.Param param) {
                 dumpMap(ctx);
             }
         });

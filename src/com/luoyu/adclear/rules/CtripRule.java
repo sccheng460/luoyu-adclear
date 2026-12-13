@@ -7,7 +7,6 @@ import android.os.Looper;
 import com.luoyu.adclear.AppRule;
 import com.luoyu.adclear.RuleContext;
 
-import de.robv.android.xposed.XC_MethodHook;
 
 
 /**
@@ -90,7 +89,7 @@ public class CtripRule implements AppRule {
         // onCreate 正常执行完，延时走原生 goNextStep()（推进到主页）
         ctx.after(SPLASH_ACTIVITY, "onCreate", new RuleContext.AfterBody() {
             @Override
-            public void run(XC_MethodHook.MethodHookParam param) {
+            public void run(RuleContext.Param param) {
                 scheduleSkip(ctx, (Activity) param.thisObject);
             }
         });

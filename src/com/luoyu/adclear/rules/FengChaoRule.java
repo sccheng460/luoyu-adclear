@@ -7,7 +7,6 @@ import android.os.Looper;
 import com.luoyu.adclear.AppRule;
 import com.luoyu.adclear.RuleContext;
 
-import de.robv.android.xposed.XC_MethodHook;
 
 
 /**
@@ -91,14 +90,14 @@ public class FengChaoRule implements AppRule {
         // ④ 开屏页：onCreate 正常执行完，再延时走原生 e0()（无广告 → 进主页 → finish）
         ctx.after(SPLASH_ACTIVITY, "onCreate", new RuleContext.AfterBody() {
             @Override
-            public void run(XC_MethodHook.MethodHookParam param) {
+            public void run(RuleContext.Param param) {
                 scheduleSkip(ctx, (Activity) param.thisObject);
             }
         });
         // onResume 也补一刀：从后台回前台时如果又拉起广告页，同样顶掉
         ctx.after(SPLASH_ACTIVITY, "onResume", new RuleContext.AfterBody() {
             @Override
-            public void run(XC_MethodHook.MethodHookParam param) {
+            public void run(RuleContext.Param param) {
                 scheduleSkip(ctx, (Activity) param.thisObject);
             }
         });

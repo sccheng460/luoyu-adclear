@@ -2,7 +2,7 @@ package com.luoyu.adclear;
 
 import android.util.Log;
 
-/** 统一日志：直接走 android.util.Log，不依赖已废弃的 XposedBridge.log */
+/** 统一日志：直接走 android.util.Log，tag LuoyuAdClear */
 public final class Logger {
 
     public static final String TAG = "LuoyuAdClear";

@@ -1,30 +1,89 @@
 package com.luoyu.adclear;
 
+import java.lang.reflect.Executable;
 import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
-import de.robv.android.xposed.XC_MethodHook;
-import de.robv.android.xposed.XC_MethodReplacement;
-import de.robv.android.xposed.XposedBridge;
-import de.robv.android.xposed.XposedHelpers;
+import io.github.libxposed.api.XposedInterface;
 
-/** 规则执行上下文（经典 Xposed API 版，稳定优先） */
+/**
+ * 规则执行上下文（libxposed 现代 API 102 版）。
+ *
+ * 对外保持旧版语义：block/forceReturn/after/hook/filterList 等，
+ * 底层统一走 XposedInterface.hook(executable).intercept(...)。
+ * intercept 里不调用 chain.proceed() 即替换原方法。
+ */
 public class RuleContext {
 
+    public final XposedInterface xposed;
     public final ClassLoader classLoader;
     public final String packageName;
     public final String processName;
 
-    RuleContext(ClassLoader cl, String pkg, String proc) {
+    RuleContext(XposedInterface xposed, ClassLoader cl, String pkg, String proc) {
+        this.xposed = xposed;
         this.classLoader = cl;
         this.packageName = pkg;
         this.processName = proc;
     }
 
-    public Class<?> findClass(String name) {
-        return XposedHelpers.findClass(name, classLoader);
+    /** 换一个 ClassLoader 的上下文（加固壳解密后 app 的 loader 才看得见真实类） */
+    public RuleContext withClassLoader(ClassLoader cl) {
+        return new RuleContext(xposed, cl, packageName, processName);
+    }
+
+    /** 旧版 MethodHookParam 的等价物，规则代码只依赖这个 */
+    public static class Param {
+        public Object thisObject;
+        public Object[] args;
+        public Executable method;
+        private Object result;
+        private boolean returnEarly;
+
+        public Object getResult() {
+            return result;
+        }
+
+        /** before 阶段调用：跳过原方法，直接返回该值 */
+        public void setResult(Object value) {
+            result = value;
+            returnEarly = true;
+        }
+    }
+
+    public interface Body {
+        Object run(Param param) throws Throwable;
+    }
+
+    public interface AfterBody {
+        void run(Param param) throws Throwable;
+    }
+
+    public interface BeforeBody {
+        void run(Param param) throws Throwable;
+    }
+
+    private interface Interceptor {
+        Object intercept(Param param, XposedInterface.Chain chain) throws Throwable;
+    }
+
+    // ------------------------------------------------------------- 类查找
+
+    public Class<?> findClass(String name) throws ClassNotFoundException {
+        try {
+            return Class.forName(name, false, classLoader);
+        } catch (ClassNotFoundException e) {
+            if (classLoader != null) {
+                return classLoader.loadClass(name);
+            }
+            throw e;
+        }
     }
 
     public Class<?> findClassOrNull(String name) {
@@ -35,10 +94,153 @@ public class RuleContext {
         }
     }
 
-    /** 换一个 ClassLoader 的上下文（加固壳解密后 app 的 loader 才看得见真实类） */
-    public RuleContext withClassLoader(ClassLoader cl) {
-        return new RuleContext(cl, packageName, processName);
+    // ------------------------------------------------------------- hook 底层
+
+    private boolean hookExecutable(final Executable exec, final Interceptor interceptor) {
+        if (exec == null || xposed == null) return false;
+        int mod = exec.getModifiers();
+        if (Modifier.isAbstract(mod) || Modifier.isNative(mod)) return false;
+        try {
+            xposed.hook(exec)
+                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept(new XposedInterface.Hooker() {
+                        @Override
+                        public Object intercept(XposedInterface.Chain chain) throws Throwable {
+                            Param param = new Param();
+                            param.thisObject = chain.getThisObject();
+                            List<Object> a = chain.getArgs();
+                            param.args = a == null ? new Object[0]
+                                    : a.toArray(new Object[a.size()]);
+                            param.method = chain.getExecutable();
+                            return interceptor.intercept(param, chain);
+                        }
+                    });
+            return true;
+        } catch (Throwable t) {
+            log("hook 失败 " + exec + " : " + t);
+            return false;
+        }
     }
+
+    /** 收集同名方法（子类优先，父类同签名跳过，避免重复触发） */
+    private static List<Method> methodsNamed(Class<?> clz, String name) {
+        List<Method> out = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (Class<?> c = clz; c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Method m : c.getDeclaredMethods()) {
+                if (!name.equals(m.getName())) continue;
+                StringBuilder sig = new StringBuilder(name).append('(');
+                for (Class<?> p : m.getParameterTypes()) sig.append(p.getName()).append(',');
+                if (seen.add(sig.toString())) out.add(m);
+            }
+        }
+        return out;
+    }
+
+    /** hookAllMethods 等价物：替换全部同名重载，返回是否至少装上一个 */
+    public boolean hookAllReplace(Class<?> clz, String methodName, final Body body) {
+        if (clz == null || clz.isInterface()) return false;
+        boolean any = false;
+        for (Method m : methodsNamed(clz, methodName)) {
+            if (hookExecutable(m, new Interceptor() {
+                @Override
+                public Object intercept(Param param, XposedInterface.Chain chain) throws Throwable {
+                    try {
+                        return body.run(param);
+                    } catch (Throwable t) {
+                        log("body error: " + t);
+                        return defaultFor(param);
+                    }
+                }
+            })) any = true;
+        }
+        return any;
+    }
+
+    /** 替换单个指定方法 */
+    public boolean hookMethod(Method m, final Body body) {
+        return hookExecutable(m, new Interceptor() {
+            @Override
+            public Object intercept(Param param, XposedInterface.Chain chain) throws Throwable {
+                try {
+                    return body.run(param);
+                } catch (Throwable t) {
+                    log("body error: " + t);
+                    return defaultFor(param);
+                }
+            }
+        });
+    }
+
+    /** 全部同名重载的 after */
+    public boolean hookAllAfter(Class<?> clz, String methodName, final AfterBody body) {
+        if (clz == null || clz.isInterface()) return false;
+        boolean any = false;
+        for (Method m : methodsNamed(clz, methodName)) {
+            if (hookExecutable(m, new Interceptor() {
+                @Override
+                public Object intercept(Param param, XposedInterface.Chain chain) throws Throwable {
+                    Object result = chain.proceed(param.args);
+                    param.result = result;
+                    try {
+                        body.run(param);
+                    } catch (Throwable t) {
+                        log("after body error: " + t);
+                    }
+                    return param.result;
+                }
+            })) any = true;
+        }
+        return any;
+    }
+
+    /** 全部同名重载的 before（可改 args，可 setResult 跳过原方法） */
+    public boolean hookAllBefore(Class<?> clz, String methodName, final BeforeBody body) {
+        if (clz == null || clz.isInterface()) return false;
+        boolean any = false;
+        for (Method m : methodsNamed(clz, methodName)) {
+            if (hookExecutable(m, new Interceptor() {
+                @Override
+                public Object intercept(Param param, XposedInterface.Chain chain) throws Throwable {
+                    try {
+                        body.run(param);
+                    } catch (Throwable t) {
+                        log("before body error: " + t);
+                    }
+                    if (param.returnEarly) return param.result;
+                    return chain.proceed(param.args);
+                }
+            })) any = true;
+        }
+        return any;
+    }
+
+    /** 精确签名 before（findAndHookMethod 等价物） */
+    public boolean hookBeforeExact(String className, String methodName,
+                                   Class<?>[] paramTypes, final BeforeBody body) {
+        Class<?> clz = findClassOrNull(className);
+        if (clz == null) return false;
+        try {
+            Method m = clz.getDeclaredMethod(methodName, paramTypes);
+            return hookExecutable(m, new Interceptor() {
+                @Override
+                public Object intercept(Param param, XposedInterface.Chain chain) throws Throwable {
+                    try {
+                        body.run(param);
+                    } catch (Throwable t) {
+                        log("before body error: " + t);
+                    }
+                    if (param.returnEarly) return param.result;
+                    return chain.proceed(param.args);
+                }
+            });
+        } catch (Throwable t) {
+            log("hookBeforeExact 失败 " + className + "." + methodName + " : " + t);
+            return false;
+        }
+    }
+
+    // ------------------------------------------------------------- 规则常用操作
 
     public boolean block(final String className, final String methodName) {
         Class<?> clz = findClassOrNull(className);
@@ -54,26 +256,19 @@ public class RuleContext {
             return false;
         }
         final String className = clz.getName();
-        try {
-            java.util.Set<XC_MethodHook.Unhook> hooks =
-                    XposedBridge.hookAllMethods(clz, methodName, new XC_MethodReplacement() {
-                        @Override
-                        protected Object replaceHookedMethod(MethodHookParam param) {
-                            try {
-                                log(className + "." + methodName + "() blocked");
-                            } catch (Throwable ignore) {
-                            }
-                            // 通知监听器加载失败，让开屏/聚合走正常失败分支，
-                            // 而不是干等超时或换一家广告网络继续出广告
-                            notifyLoadError(param);
-                            return defaultFor(param);
-                        }
-                    });
-            // hookAllMethods 找不到同名方法时返回空集，不能算安装成功
-            return hooks != null && !hooks.isEmpty();
-        } catch (Throwable t) {
-            return false;
-        }
+        return hookAllReplace(clz, methodName, new Body() {
+            @Override
+            public Object run(Param param) {
+                try {
+                    log(className + "." + methodName + "() blocked");
+                } catch (Throwable ignore) {
+                }
+                // 通知监听器加载失败，让开屏/聚合走正常失败分支，
+                // 而不是干等超时或换一家广告网络继续出广告
+                notifyLoadError(param);
+                return defaultFor(param);
+            }
+        });
     }
 
     public boolean forceReturn(final String className, final String methodName, final Object value) {
@@ -81,50 +276,35 @@ public class RuleContext {
         if (clz == null) {
             return false;
         }
-        try {
-            XposedBridge.hookAllMethods(clz, methodName, new XC_MethodReplacement() {
-                @Override
-                protected Object replaceHookedMethod(MethodHookParam param) {
-                    log(className + "." + methodName + "() -> " + value);
-                    return coerce(value, param);
-                }
-            });
-            return true;
-        } catch (Throwable t) {
-            return false;
-        }
+        return hookAllReplace(clz, methodName, new Body() {
+            @Override
+            public Object run(Param param) {
+                log(className + "." + methodName + "() -> " + value);
+                return coerce(value, param);
+            }
+        });
     }
 
     public boolean doNothing(String className, String methodName) {
         return block(className, methodName);
     }
 
-    public boolean after(String className, String methodName, final AfterBody body) {
+    public boolean after(String className, String methodName, AfterBody body) {
         Class<?> clz = findClassOrNull(className);
         if (clz == null) {
             return false;
         }
-        XposedBridge.hookAllMethods(clz, methodName, new XC_MethodHook() {
-            @Override
-            protected void afterHookedMethod(MethodHookParam param) {
-                try {
-                    body.run(param);
-                } catch (Throwable t) {
-                    log("after body error: " + t);
-                }
-            }
-        });
-        return true;
+        return hookAllAfter(clz, methodName, body);
     }
 
-    public boolean filterList(String className, String methodName) {
+    public boolean filterList(final String className, final String methodName) {
         Class<?> clz = findClassOrNull(className);
         if (clz == null) {
             return false;
         }
-        XposedBridge.hookAllMethods(clz, methodName, new XC_MethodHook() {
+        return hookAllBefore(clz, methodName, new BeforeBody() {
             @Override
-            protected void beforeHookedMethod(MethodHookParam param) {
+            public void run(Param param) {
                 int removed = 0;
                 for (int i = 0; i < param.args.length; i++) {
                     if (!(param.args[i] instanceof List)) continue;
@@ -142,41 +322,25 @@ public class RuleContext {
                 if (removed > 0) log(className + "." + methodName + " 过滤广告 " + removed);
             }
         });
-        return true;
     }
 
-    public boolean hook(String className, String methodName, final Body body) {
+    public boolean hook(String className, String methodName, Body body) {
         Class<?> clz = findClassOrNull(className);
         if (clz == null) {
             return false;
         }
-        XposedBridge.hookAllMethods(clz, methodName, new XC_MethodReplacement() {
-            @Override
-            protected Object replaceHookedMethod(MethodHookParam param) {
-                try {
-                    return body.run(param);
-                } catch (Throwable t) {
-                    log("body error: " + t);
-                    return defaultFor(param);
-                }
-            }
-        });
-        return true;
+        return hookAllReplace(clz, methodName, body);
     }
 
-    public interface Body {
-        Object run(XC_MethodHook.MethodHookParam param) throws Throwable;
-    }
-
-    public interface AfterBody {
-        void run(XC_MethodHook.MethodHookParam param) throws Throwable;
-    }
+    // ------------------------------------------------------------- 反射工具
 
     public boolean setStatic(String className, String field, Object value) {
         Class<?> clz = findClassOrNull(className);
         if (clz == null) return false;
         try {
-            XposedHelpers.setStaticObjectField(clz, field, value);
+            Field f = findField(clz, field);
+            f.setAccessible(true);
+            f.set(null, value);
             return true;
         } catch (Throwable t) {
             return false;
@@ -185,18 +349,71 @@ public class RuleContext {
 
     public Object getField(Object instance, String field) {
         try {
-            return XposedHelpers.getObjectField(instance, field);
+            Field f = findField(instance.getClass(), field);
+            f.setAccessible(true);
+            return f.get(instance);
         } catch (Throwable t) {
             return null;
         }
     }
 
+    private static Field findField(Class<?> clz, String name) throws NoSuchFieldException {
+        for (Class<?> c = clz; c != null; c = c.getSuperclass()) {
+            try {
+                return c.getDeclaredField(name);
+            } catch (NoSuchFieldException ignore) {
+            }
+        }
+        throw new NoSuchFieldException(name);
+    }
+
+    /** 反射调用（按参数个数与类型匹配） */
     public Object call(Object instance, String method, Object... args) {
+        if (instance == null) return null;
+        if (args == null) args = new Object[0];
+        Method best = null;
+        for (Class<?> c = instance.getClass(); c != null; c = c.getSuperclass()) {
+            for (Method m : c.getDeclaredMethods()) {
+                if (!method.equals(m.getName())) continue;
+                Class<?>[] pt = m.getParameterTypes();
+                if (pt.length != args.length) continue;
+                boolean ok = true;
+                for (int i = 0; i < pt.length; i++) {
+                    if (!typeMatches(pt[i], args[i])) { ok = false; break; }
+                }
+                if (ok) { best = m; break; }
+            }
+            if (best != null) break;
+        }
+        if (best == null) return null;
         try {
-            return XposedHelpers.callMethod(instance, method, args);
+            best.setAccessible(true);
+            return best.invoke(instance, args);
+        } catch (InvocationTargetException e) {
+            return null;
         } catch (Throwable t) {
             return null;
         }
+    }
+
+    private static boolean typeMatches(Class<?> type, Object arg) {
+        if (arg == null) return !type.isPrimitive();
+        if (type.isInstance(arg)) return true;
+        if (!type.isPrimitive()) return false;
+        Class<?> boxed = box(type);
+        return boxed != null && boxed.isInstance(arg);
+    }
+
+    private static Class<?> box(Class<?> t) {
+        if (t == int.class) return Integer.class;
+        if (t == long.class) return Long.class;
+        if (t == boolean.class) return Boolean.class;
+        if (t == float.class) return Float.class;
+        if (t == double.class) return Double.class;
+        if (t == short.class) return Short.class;
+        if (t == byte.class) return Byte.class;
+        if (t == char.class) return Character.class;
+        return null;
     }
 
     private boolean isAdItem(Object item) {
@@ -211,7 +428,7 @@ public class RuleContext {
     }
 
     /** 在被拦方法的参数里找广告监听器，回调其失败方法（签名匹配才调） */
-    private static void notifyLoadError(XC_MethodHook.MethodHookParam param) {
+    private static void notifyLoadError(Param param) {
         if (param.args == null) return;
         String[] names = {"onError", "onAdError", "onAdFailed", "onLoadFail",
                 "onSplashAdLoadFail", "onAdLoadFail", "onFailed"};
@@ -243,7 +460,7 @@ public class RuleContext {
         }
     }
 
-    static Object defaultFor(XC_MethodHook.MethodHookParam param) {
+    static Object defaultFor(Param param) {
         Class<?> rt = (param.method instanceof Method) ? ((Method) param.method).getReturnType() : null;
         if (rt == null || rt == void.class || !rt.isPrimitive()) return null;
         if (rt == boolean.class) return Boolean.FALSE;
@@ -257,7 +474,7 @@ public class RuleContext {
         return null;
     }
 
-    private static Object coerce(Object value, XC_MethodHook.MethodHookParam param) {
+    private static Object coerce(Object value, Param param) {
         Class<?> rt = (param.method instanceof Method) ? ((Method) param.method).getReturnType() : null;
         if (rt == null || !rt.isPrimitive()) return value;
         if (rt == boolean.class) return value instanceof Boolean ? value : Boolean.FALSE;

@@ -10,8 +10,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
-import de.robv.android.xposed.XC_MethodHook;
-import de.robv.android.xposed.XposedBridge;
 
 /**
  * SDK 层通用广告拦截。
@@ -153,16 +151,16 @@ final class SdkAdBlocker {
         Class<?> sdk = ctx.findClassOrNull("com.bytedance.sdk.openadsdk.TTAdSdk");
         if (sdk == null) return;
         try {
-            java.util.Set<XC_MethodHook.Unhook> hooks = XposedBridge.hookAllMethods(
-                    sdk, "getAdManager", new XC_MethodHook() {
+            boolean hooked = ctx.hookAllAfter(
+                    sdk, "getAdManager", new RuleContext.AfterBody() {
                         @Override
-                        protected void afterHookedMethod(MethodHookParam param) {
+                        public void run(RuleContext.Param param) {
                             Object manager = param.getResult();
                             if (manager == null) return;
                             hookTtManager(ctx, manager.getClass());
                         }
                     });
-            if (hooks != null && !hooks.isEmpty()) {
+            if (hooked) {
                 ttDiscoveryHooked = true;
                 ctx.log("SdkAdBlocker: 穿山甲实现类发现已挂载");
             }
@@ -179,9 +177,9 @@ final class SdkAdBlocker {
             INSTALLED.add(key);
         }
         try {
-            XposedBridge.hookAllMethods(managerClass, "createAdNative", new XC_MethodHook() {
+            ctx.hookAllAfter(managerClass, "createAdNative", new RuleContext.AfterBody() {
                 @Override
-                protected void afterHookedMethod(MethodHookParam param) {
+                public void run(RuleContext.Param param) {
                     Object native_ = param.getResult();
                     if (native_ == null) return;
                     Class<?> impl = native_.getClass();
@@ -217,9 +215,9 @@ final class SdkAdBlocker {
     private static void registerLifecycleRetry(final RuleContext ctx) {
         if (lifecycleHooked) return;
         lifecycleHooked = true;
-        XC_MethodHook retry = new XC_MethodHook() {
+        RuleContext.BeforeBody retry = new RuleContext.BeforeBody() {
             @Override
-            protected void beforeHookedMethod(MethodHookParam param) {
+            public void run(RuleContext.Param param) {
                 try {
                     if (retryCount.incrementAndGet() > 60) return;
                     Object self = param.thisObject;
@@ -233,8 +231,8 @@ final class SdkAdBlocker {
             }
         };
         try {
-            XposedBridge.hookAllMethods(android.app.Application.class, "onCreate", retry);
-            XposedBridge.hookAllMethods(android.app.Activity.class, "onCreate", retry);
+            ctx.hookAllBefore(android.app.Application.class, "onCreate", retry);
+            ctx.hookAllBefore(android.app.Activity.class, "onCreate", retry);
         } catch (Throwable t) {
             lifecycleHooked = false;
             ctx.log("SdkAdBlocker: 生命周期重试挂载失败 " + t);
@@ -248,9 +246,9 @@ final class SdkAdBlocker {
         }
         watcherInstalled = true;
         try {
-            XposedBridge.hookAllMethods(ClassLoader.class, "loadClass", new XC_MethodHook() {
+            ctx.hookAllAfter(ClassLoader.class, "loadClass", new RuleContext.AfterBody() {
                 @Override
-                protected void afterHookedMethod(MethodHookParam param) {
+                public void run(RuleContext.Param param) {
                     try {
                         if (!(param.args[0] instanceof String)
                                 || !(param.getResult() instanceof Class)) {
@@ -288,7 +286,7 @@ final class SdkAdBlocker {
         boolean ok = ctx.after("android.app.Application", "attach",
                 new RuleContext.AfterBody() {
                     @Override
-                    public void run(XC_MethodHook.MethodHookParam param) {
+                    public void run(RuleContext.Param param) {
                         try {
                             Context appCtx = (Context) param.args[0];
                             installAll(ctx.withClassLoader(appCtx.getClassLoader()));

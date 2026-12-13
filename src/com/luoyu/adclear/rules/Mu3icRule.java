@@ -6,9 +6,6 @@ import com.luoyu.adclear.RuleContext;
 import java.io.File;
 import java.io.FileOutputStream;
 
-import de.robv.android.xposed.XC_MethodHook;
-import de.robv.android.xposed.XposedBridge;
-import de.robv.android.xposed.XposedHelpers;
 
 /**
  * Mu3ic com.robb3n.mu3ic —— Pro 解锁（授权文件注入方案）
@@ -82,10 +79,10 @@ public class Mu3icRule implements AppRule {
         // Application 初始化完成后写入授权文件
         ctx.after(APP_CLASS, "onCreate", new RuleContext.AfterBody() {
             @Override
-            public void run(XC_MethodHook.MethodHookParam param) {
+            public void run(RuleContext.Param param) {
                 try {
                     Object appObj = param.thisObject;
-                    File filesDir = (File) XposedHelpers.callMethod(appObj, "getFilesDir");
+                    File filesDir = (File) ctx.call(appObj, "getFilesDir");
                     if (filesDir != null) {
                         injectLicense(ctx, filesDir);
                     }

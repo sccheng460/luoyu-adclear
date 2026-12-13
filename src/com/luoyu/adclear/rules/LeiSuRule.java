@@ -7,7 +7,6 @@ import android.os.Looper;
 import com.luoyu.adclear.AppRule;
 import com.luoyu.adclear.RuleContext;
 
-import de.robv.android.xposed.XC_MethodHook;
 
 import java.util.List;
 
@@ -60,7 +59,7 @@ public class LeiSuRule implements AppRule {
         // 唯一的开屏加载入口：不再向任何 provider 竞价
         ctx.hook(SPLASH_HELPER, "o", new RuleContext.Body() {
             @Override
-            public Object run(XC_MethodHook.MethodHookParam param) {
+            public Object run(RuleContext.Param param) {
                 ctx.log("开屏广告请求已拦截");
                 scheduleSkip(ctx, param.thisObject);
                 return null;

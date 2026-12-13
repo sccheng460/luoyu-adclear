@@ -3,9 +3,6 @@ package com.luoyu.adclear.rules;
 import com.luoyu.adclear.AppRule;
 import com.luoyu.adclear.RuleContext;
 
-import de.robv.android.xposed.XC_MethodReplacement;
-import de.robv.android.xposed.XposedBridge;
-import de.robv.android.xposed.XposedHelpers;
 
 import java.lang.reflect.Method;
 import java.util.Map;
@@ -125,9 +122,9 @@ public class DoubanRule implements AppRule {
             if (!Map.class.isAssignableFrom(ps[0])) {
                 continue;
             }
-            XposedBridge.hookMethod(m, new XC_MethodReplacement() {
+            ctx.hookMethod(m, new RuleContext.Body() {
                 @Override
-                protected Object replaceHookedMethod(MethodHookParam param) {
+                public Object run(RuleContext.Param param) {
                     ctx.log("豆瓣：拦下开屏广告请求 f33.q");
                     notifyNoAd(ctx, param.args);
                     return null;
@@ -152,9 +149,9 @@ public class DoubanRule implements AppRule {
             if (!Map.class.isAssignableFrom(m.getParameterTypes()[0])) {
                 continue;
             }
-            XposedBridge.hookMethod(m, new XC_MethodReplacement() {
+            ctx.hookMethod(m, new RuleContext.Body() {
                 @Override
-                protected Object replaceHookedMethod(MethodHookParam param) {
+                public Object run(RuleContext.Param param) {
                     ctx.log("豆瓣：拦下开屏竞价 AdDataManager.W");
                     notifyNoAd(ctx, param.args);
                     return null;
@@ -174,9 +171,9 @@ public class DoubanRule implements AppRule {
         int n = 0;
         // f()Z：当前是否有广告可展示
         try {
-            XposedBridge.hookAllMethods(clz, "f", new XC_MethodReplacement() {
+            ctx.hookAllReplace(clz, "f", new RuleContext.Body() {
                 @Override
-                protected Object replaceHookedMethod(MethodHookParam param) {
+                public Object run(RuleContext.Param param) {
                     return Boolean.FALSE;
                 }
             });
@@ -185,9 +182,9 @@ public class DoubanRule implements AppRule {
         }
         // c()DoubanAd：取当前广告对象
         try {
-            XposedBridge.hookAllMethods(clz, "c", new XC_MethodReplacement() {
+            ctx.hookAllReplace(clz, "c", new RuleContext.Body() {
                 @Override
-                protected Object replaceHookedMethod(MethodHookParam param) {
+                public Object run(RuleContext.Param param) {
                     return null;
                 }
             });
@@ -241,7 +238,7 @@ public class DoubanRule implements AppRule {
             }
             if (isInstance(arg, SPLASH_BID_LISTENER)) {
                 try {
-                    XposedHelpers.callMethod(arg, "j");
+                    ctx.call(arg, "j");
                     ctx.log("豆瓣：竞价 listener.j() → 无广告");
                 } catch (Throwable t) {
                     ctx.log("豆瓣：竞价回调失败 " + t);
@@ -250,12 +247,12 @@ public class DoubanRule implements AppRule {
             }
             if (isInstance(arg, REQUEST_LISTENER)) {
                 try {
-                    XposedHelpers.callMethod(arg, "a", new Object[]{null, 0, 0});
+                    ctx.call(arg, "a", new Object[]{null, 0, 0});
                     ctx.log("豆瓣：请求 listener.a(null,0,0) → 无广告");
                 } catch (Throwable t) {
                     // 部分实现只回 q(DoubanAds,int)，补一条
                     try {
-                        XposedHelpers.callMethod(arg, "q", new Object[]{null, 0});
+                        ctx.call(arg, "q", new Object[]{null, 0});
                         ctx.log("豆瓣：请求 listener.q(null,0) → 无广告");
                     } catch (Throwable t2) {
                         ctx.log("豆瓣：请求回调失败 " + t);
