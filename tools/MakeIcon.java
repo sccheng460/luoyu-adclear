@@ -128,6 +128,10 @@ public class MakeIcon {
             File base = new File(repo, "res/mipmap-" + names[i]);
             save(square, new File(base, "ic_launcher.png"), icons[i]);
             save(round, new File(base, "ic_launcher_round.png"), icons[i]);
+            // manifest 图标直指 ic_app PNG：避开 anydpi-v26 自适应 xml，
+            // 否则文件管理器解析未安装 APK 图标失败、回退通用安卓图标
+            save(square, new File(base, "ic_app.png"), icons[i]);
+            save(round, new File(base, "ic_app_round.png"), icons[i]);
             save(fg, new File(base, "ic_launcher_fg.png"), fgs[i]);
         }
         if (args.length > 1) save(square, new File(args[1]), 512);
