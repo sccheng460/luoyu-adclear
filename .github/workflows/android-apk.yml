@@ -27,4 +27,32 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - run: echo ok
+
+      - name: Set up Android SDK (platform 23 + build-tools)
+        run: |
+          export ANDROID_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" "platforms;android-23" "build-tools;34.0.0"
+          ls -d "$ANDROID_HOME/build-tools/34.0.0" "$ANDROID_HOME/platforms/android-23/android.jar"
+
+      - name: Decode fixed signing keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "no secret"
+            exit 1
+          fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > ks.jks
+          keytool -list -keystore ks.jks -storepass android >/dev/null 2>&1 && echo "keystore OK"
+
+      - name: Read version from AndroidManifest
+        id: ver
+        run: |
+          VER=$(grep -oP 'android:versionName="\K[^"]+' AndroidManifest.xml | head -1)
+          VCODE=$(grep -oP 'android:versionCode="\K[0-9]+' AndroidManifest.xml | head -1)
+          echo "ver=$VER" >> "$GITHUB_OUTPUT"
+          echo "vcode=$VCODE" >> "$GITHUB_OUTPUT"
+
+      - run: echo done
