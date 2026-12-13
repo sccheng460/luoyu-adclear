@@ -88,11 +88,16 @@ final class SdkAdBlocker {
         // 不拦各 SDK 的 init：未初始化时部分应用会 NPE，拦加载入口足够
     }
 
-    /** 已成功安装的 "类名#方法" */
+    /** 已成功安装的 "类名#方法@loader"，带 loader 区分插件里的同名类副本 */
     private static final Set<String> INSTALLED =
             Collections.synchronizedSet(new HashSet<String>());
     private static volatile boolean watcherInstalled;
     private static volatile boolean attachHooked;
+    private static volatile boolean lifecycleHooked;
+    private static volatile boolean ttDiscoveryHooked;
+    private static final java.util.concurrent.atomic.AtomicInteger retryCount =
+            new java.util.concurrent.atomic.AtomicInteger();
+    private static final ThreadLocal<Boolean> installing = new ThreadLocal<>();
 
     private SdkAdBlocker() {
     }
@@ -101,24 +106,139 @@ final class SdkAdBlocker {
         installAll(ctx);
         registerLoadClassWatcher(ctx);
         registerAttachRetry(ctx);
+        registerLifecycleRetry(ctx);
+    }
+
+    private static String keyOf(String cls, String method, ClassLoader loader) {
+        return cls + "#" + method + "@" + System.identityHashCode(loader);
+    }
+
+    private static int totalTargets() {
+        int total = 0;
+        for (String[] ms : TARGETS.values()) total += ms.length;
+        return total;
     }
 
     private static void installAll(RuleContext ctx) {
-        int total = 0;
-        for (Map.Entry<String, String[]> e : TARGETS.entrySet()) {
-            for (String m : e.getValue()) {
-                total++;
-                String key = e.getKey() + "#" + m;
-                if (INSTALLED.contains(key)) {
-                    continue;
-                }
-                if (ctx.block(e.getKey(), m)) {
-                    INSTALLED.add(key);
+        if (Boolean.TRUE.equals(installing.get())) return;
+        installing.set(Boolean.TRUE);
+        try {
+            for (Map.Entry<String, String[]> e : TARGETS.entrySet()) {
+                for (String m : e.getValue()) {
+                    String key = keyOf(e.getKey(), m, ctx.classLoader);
+                    if (INSTALLED.contains(key)) {
+                        continue;
+                    }
+                    if (ctx.block(e.getKey(), m)) {
+                        INSTALLED.add(key);
+                    }
                 }
             }
+            registerTtImplDiscovery(ctx);
+            ctx.log("SdkAdBlocker: 已安装 " + INSTALLED.size() + "/" + totalTargets()
+                    + " 个加载拦截（进程=" + ctx.processName + "）");
+        } finally {
+            installing.set(Boolean.FALSE);
         }
-        ctx.log("SdkAdBlocker: 已安装 " + INSTALLED.size() + "/" + total
-                + " 个加载拦截（进程=" + ctx.processName + "）");
+    }
+
+    /**
+     * 穿山甲 TTAdNative/TTAdManager 都是接口，hook 接口方法拦不住实现类
+     * （实现类在 byazt 混淆层/插件里，类名不可知）。运行时发现：
+     * TTAdSdk.getAdManager() 返回值类 -> createAdNative() 返回值类，
+     * 对实现类逐个 hook 加载方法。
+     */
+    private static void registerTtImplDiscovery(final RuleContext ctx) {
+        if (ttDiscoveryHooked) return;
+        Class<?> sdk = ctx.findClassOrNull("com.bytedance.sdk.openadsdk.TTAdSdk");
+        if (sdk == null) return;
+        try {
+            java.util.Set<XC_MethodHook.Unhook> hooks = XposedBridge.hookAllMethods(
+                    sdk, "getAdManager", new XC_MethodHook() {
+                        @Override
+                        protected void afterHookedMethod(MethodHookParam param) {
+                            Object manager = param.getResult();
+                            if (manager == null) return;
+                            hookTtManager(ctx, manager.getClass());
+                        }
+                    });
+            if (hooks != null && !hooks.isEmpty()) {
+                ttDiscoveryHooked = true;
+                ctx.log("SdkAdBlocker: 穿山甲实现类发现已挂载");
+            }
+        } catch (Throwable t) {
+            ctx.log("SdkAdBlocker: 穿山甲实现类发现挂载失败 " + t);
+        }
+    }
+
+    private static void hookTtManager(final RuleContext ctx, Class<?> managerClass) {
+        String key = "ttmanager@" + managerClass.getName()
+                + "@" + System.identityHashCode(managerClass.getClassLoader());
+        synchronized (INSTALLED) {
+            if (INSTALLED.contains(key)) return;
+            INSTALLED.add(key);
+        }
+        try {
+            XposedBridge.hookAllMethods(managerClass, "createAdNative", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    Object native_ = param.getResult();
+                    if (native_ == null) return;
+                    Class<?> impl = native_.getClass();
+                    String[] methods = TARGETS.get(
+                            "com.bytedance.sdk.openadsdk.TTAdNative");
+                    int done = 0;
+                    for (String m : methods) {
+                        String k = keyOf(impl.getName(), m, impl.getClassLoader());
+                        if (!INSTALLED.contains(k) && ctx.block(impl, m)) {
+                            INSTALLED.add(k);
+                            done++;
+                        }
+                    }
+                    if (done > 0) {
+                        ctx.log("SdkAdBlocker: 穿山甲实现类 " + impl.getName()
+                                + " 已拦截 " + done + " 个加载方法");
+                    }
+                }
+            });
+            ctx.log("SdkAdBlocker: 穿山甲 Manager 实现类 " + managerClass.getName());
+        } catch (Throwable t) {
+            ctx.log("SdkAdBlocker: 穿山甲 Manager hook 失败 " + t);
+        }
+    }
+
+    /**
+     * 壳解密后、开屏页创建前再装一遍：Application.onCreate 与
+     * Activity.onCreate 的 before 时机用该组件的 classloader 重试。
+     * ClassLoader.loadClass 监听覆盖不了 ART 字节码直引的类加载，
+     * 这条才是加固应用的可靠时机（SplashAdActivity.onCreate 里
+     * super.onCreate 之后才发起广告加载）。
+     */
+    private static void registerLifecycleRetry(final RuleContext ctx) {
+        if (lifecycleHooked) return;
+        lifecycleHooked = true;
+        XC_MethodHook retry = new XC_MethodHook() {
+            @Override
+            protected void beforeHookedMethod(MethodHookParam param) {
+                try {
+                    if (retryCount.incrementAndGet() > 60) return;
+                    Object self = param.thisObject;
+                    ClassLoader loader = self != null
+                            ? self.getClass().getClassLoader() : ctx.classLoader;
+                    if (loader != null) {
+                        installAll(ctx.withClassLoader(loader));
+                    }
+                } catch (Throwable ignore) {
+                }
+            }
+        };
+        try {
+            XposedBridge.hookAllMethods(android.app.Application.class, "onCreate", retry);
+            XposedBridge.hookAllMethods(android.app.Activity.class, "onCreate", retry);
+        } catch (Throwable t) {
+            lifecycleHooked = false;
+            ctx.log("SdkAdBlocker: 生命周期重试挂载失败 " + t);
+        }
     }
 
     /** 目标类被任何 ClassLoader 加载时立刻补 hook，解决加固壳/插件 loader 时序 */
@@ -143,10 +263,10 @@ final class SdkAdBlocker {
                         }
                         Class<?> clz = (Class<?>) param.getResult();
                         for (String m : methods) {
-                            String key = name + "#" + m;
+                            String key = keyOf(name, m, clz.getClassLoader());
                             if (!INSTALLED.contains(key) && ctx.block(clz, m)) {
                                 INSTALLED.add(key);
-                                ctx.log("SdkAdBlocker: 懒安装 " + key);
+                                ctx.log("SdkAdBlocker: 懒安装 " + name + "#" + m);
                             }
                         }
                     } catch (Throwable ignore) {

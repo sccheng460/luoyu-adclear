@@ -63,6 +63,9 @@ public class RuleContext {
                                 log(className + "." + methodName + "() blocked");
                             } catch (Throwable ignore) {
                             }
+                            // 通知监听器加载失败，让开屏/聚合走正常失败分支，
+                            // 而不是干等超时或换一家广告网络继续出广告
+                            notifyLoadError(param);
                             return defaultFor(param);
                         }
                     });
@@ -205,6 +208,39 @@ public class RuleContext {
             if (r instanceof Boolean && (Boolean) r) return true;
         }
         return false;
+    }
+
+    /** 在被拦方法的参数里找广告监听器，回调其失败方法（签名匹配才调） */
+    private static void notifyLoadError(XC_MethodHook.MethodHookParam param) {
+        if (param.args == null) return;
+        String[] names = {"onError", "onAdError", "onAdFailed", "onLoadFail",
+                "onSplashAdLoadFail", "onAdLoadFail", "onFailed"};
+        for (Object arg : param.args) {
+            if (arg == null) continue;
+            for (Method m : arg.getClass().getMethods()) {
+                boolean match = false;
+                for (String n : names) {
+                    if (n.equals(m.getName())) { match = true; break; }
+                }
+                if (!match) continue;
+                Class<?>[] pt = m.getParameterTypes();
+                try {
+                    if (pt.length == 2 && pt[0] == int.class && pt[1] == String.class) {
+                        m.invoke(arg, 0, "blocked by AdPass");
+                        return;
+                    }
+                    if (pt.length == 1 && pt[0] == String.class) {
+                        m.invoke(arg, "blocked by AdPass");
+                        return;
+                    }
+                    if (pt.length == 0) {
+                        m.invoke(arg);
+                        return;
+                    }
+                } catch (Throwable ignore) {
+                }
+            }
+        }
     }
 
     static Object defaultFor(XC_MethodHook.MethodHookParam param) {
