@@ -1,0 +1,15 @@
+name: T10 secret-decode
+on: [workflow_dispatch, push]
+jobs:
+  b:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: decode
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          echo "len ${#KS}"
+          echo "$KS" | base64 -d > ks.jks
+          ls -l ks.jks
+          keytool -list -keystore ks.jks -storepass android | head -3
