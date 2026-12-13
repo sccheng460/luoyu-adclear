@@ -1,5 +1,9 @@
 package com.luoyu.adclear.rules;
 
+// 已停用（2026-12-13）：中国移动带反注入，模块注入后进程自杀闪退
+// （exit_self signal 9），用户决定放弃该 App。本类保留源码但不在
+// RuleRegistry 注册、不在 scope.list 推荐作用域，模块不再注入它。
+
 import android.app.Activity;
 import android.view.View;
 import android.view.ViewGroup;

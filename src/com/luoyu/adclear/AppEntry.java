@@ -64,11 +64,6 @@ public class AppEntry {
             return "已预留作用域与规则位\n"
                  + "尚未编写具体 hook，等待 APK 分析。";
         }
-        if ("com.greenpoint.android.mc10086.activity".equals(pkg)) {
-            return "开屏广告 · 自营运营开屏自动跳过\n"
-                 + "跳过方式：自动点击原生「跳过」进首页\n"
-                 + "只去广告，不碰登录/缴费/话费";
-        }
         if ("com.MobileTicket".equals(pkg)) {
             return "开屏广告 · 倍孜 BeiZi 加载入口已断\n"
                  + "跳过方式：回调加载失败走正常跳过分支\n"

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.luoyu.adclear"
-    android:versionCode="48"
-    android:versionName="4.36">
+    android:versionCode="49"
+    android:versionName="4.37">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="33" />
 
@@ -21,7 +21,6 @@
         <package android:name="com.cainiao.wireless" />
         <package android:name="com.MobileTicket" />
         <package android:name="ctrip.android.view" />
-        <package android:name="com.greenpoint.android.mc10086.activity" />
     </queries>
 
     <application
