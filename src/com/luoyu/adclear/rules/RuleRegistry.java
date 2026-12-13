@@ -20,6 +20,7 @@ public final class RuleRegistry {
         RULES.add(new CoolApkRule());
         RULES.add(new CainiaoRule());
         RULES.add(new TieLu12306Rule()); // com.MobileTicket 铁路12306（梆加固，倍孜 SDK 层拦截）
+        RULES.add(new ZhongGuoYiDongRule()); // com.greenpoint.android.mc10086.activity 中国移动（梆加固，自营开屏自动跳过）
         // RULES.add(new DongQiuDiRule()); // com.dongqiudi.news 懂球帝已停用（2026-12-13 用户不要了，源码保留不注册）
         // RULES.add(new Mu3icRule());   // com.robb3n.mu3ic    Mu3ic
         // RULES.add(new DoubanRule());  // com.douban.frodo    豆瓣

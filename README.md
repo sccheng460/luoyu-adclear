@@ -6,7 +6,7 @@
 每个 App 一套独立的 hook 策略，单条规则异常不影响其它 App。
 
 - 包名：`com.luoyu.adclear`
-- 当前版本：**4.35**（versionCode 47）
+- 当前版本：**4.36**（versionCode 48）
 - 运行环境：需要支持 libxposed 现代 API 102 的 LSPosed（4.29 起从旧版 API 82 迁移）
 - 架构：libxposed `XposedModule.onPackageReady` 入口 + 规则注册表，模块元数据在 `META-INF/xposed/`
 
@@ -22,6 +22,7 @@
 | 菜鸟 | `com.cainiao.wireless` | ✅ 开屏 | SDK 层拦截（穿山甲 / 优量汇 / 美数 / UBIX / 优酷泛钛）+ 开屏决策层三路报空（RTB / 阿里妈妈自渲染）+ 缓存预览禁用 + AdsActivity 兜底 |
 | 铁路12306 | `com.MobileTicket` | ✅ 规则已接入 | 梆加固，倍孜 BeiZi 开屏 SDK 层拦截 |
 | 携程旅行 | `ctrip.android.view` | ✅ 开屏 | 自研 adlib，Presenter 请求入口拦 + onNoAd 原生跳过，不碰启动链 |
+| 中国移动 | `com.greenpoint.android.mc10086.activity` | ✅ 规则已接入 | 梆加固，自营运营开屏无第三方 SDK，启动页自动点击原生「跳过」+ SDK 层兜底 |
 | 豆瓣 | `com.douban.frodo` | ⏸ 已移出作用域 | 规则源码保留，恢复只需改两处 |
 | 番茄免费小说 | `com.dragon.read` | 🧩 占位 | 待分析 APK |
 
@@ -49,8 +50,8 @@ adb shell am force-stop com.leisu.sports
 不需要 Android Studio，也不需要 Gradle。只依赖 `javac`、`dx`、`aapt`、`apksigner`。
 
 ```bash
-./build.sh 4.35 47      # 版本号 versionCode
-# 产物：dist/luoyu-adclear-4.35.apk
+./build.sh 4.36 48      # 版本号 versionCode
+# 产物：dist/luoyu-adclear-4.36.apk
 ```
 
 依赖：
