@@ -1,0 +1,10 @@
+name: T8 github-token-env
+on: [workflow_dispatch, push]
+jobs:
+  b:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH: ${{ github.token }}
+        run: echo "len ${#GH}"

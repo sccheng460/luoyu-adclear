@@ -1,0 +1,8 @@
+name: T9 secret-in-run
+on: [workflow_dispatch, push]
+jobs:
+  b:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "len ${{ secrets.ANDROID_KEYSTORE_BASE64 }}"
