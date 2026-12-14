@@ -37,7 +37,11 @@ import java.util.Set;
  * 「[动态请求] 走新逻辑，这里不再发起请求」区分新旧两路），
  * canLoadAd 为阅读广告加载闸门。拦 A + canLoadAd 强制 false，
  * 新旧两路都无物料，getAdLine 走无缓存不创建 line 分支正常翻页；
- * 不直接强制 getAdLine 返回 null（怕连带章前金币激励 line）。
+ * 4.46 后用户截图内嵌卡仍出现：请求拦了，缓存/预加载物料仍经
+ * updateReadFlow(e) 插入、经 getAdLine(n) 自然流构造广告行。
+ * 4.47 补构造层：block e + 请求分发 d + 位置优化，getAdLine 与
+ * getOneStopAdModel 强制 null（n 内只构造四类广告行、原生无缓存/
+ * 会员分支即返回 null，章前金币激励走 l/k 独立配置链，不受影响）。
  *
  * 只拦横幅与阅读流内嵌卡：不用 SdkAdBlocker 全量拦截（它会连金币激励视频
  * 一起拦，用户明确要求不动金币任务逻辑）；不拦任何 SDK 初始化
@@ -68,6 +72,27 @@ public class FanQieRule implements AppRule {
                     "d"},
             // 整页广告旧链路：阅读流物料缓存请求 prepareReadFlowAtCache（void）
             {"com.dragon.read.reader.ad.ReaderAdManager", "A"},
+            // 4.47 补漏：updateReadFlow 展示插入（预加载/缓存物料由此进正文，
+            // 4.46 只拦请求与 d 触发，缓存卡仍可经 e 插入，void）
+            {"com.dragon.read.ad.dynamicrequest.facade.ReadFlowAdDynamicInsertFacade",
+                    "e"},
+            // 4.47 补漏：动态请求实际分发入口 d（外部直调，绕过 a/b/c，void）
+            {"com.dragon.read.ad.dynamicrequest.facade.ReadFlowDynamicRequestFacade",
+                    "d"},
+            // 4.47 补漏：上下翻页模式广告位置优化（void）
+            {"com.dragon.read.ad.dynamicrequest.facade.ReadFlowDynamicRequestFacade",
+                    "tryOptimizeUpdownModePosition"},
+    };
+
+    /** 构造层闸门：强制 null，走原生无缓存/免广告分支（4.47） */
+    private static final String[][] NULL_TARGETS = {
+            // getAdLine：自然流广告行构造（只构造 OfflineDefault/BrandOriginSplash/
+            // NaturalFlowDynamic/ReadFlowOneStop 四类广告行，无金币激励行；
+            // 会员/缓存为空时原生即返回 null）。缓存物料不再成行。
+            {"com.dragon.read.reader.ad.ReaderAdManager", "n"},
+            // 待插入物料模型：原生无缓存状态即为 null
+            {"com.dragon.read.ad.dynamicrequest.facade.ReadFlowAdDynamicInsertFacade",
+                    "getOneStopAdModel"},
     };
 
     /** 决策/配置闸门：强制 false，走原生「不可展示/不可请求」分支 */
@@ -116,6 +141,15 @@ public class FanQieRule implements AppRule {
             if (ctx.block(t[0], t[1])) {
                 INSTALLED.add(key);
                 ctx.log("番茄拦截已安装 " + t[0] + "." + t[1]);
+            }
+        }
+        for (String[] t : NULL_TARGETS) {
+            String key = t[0] + "#" + t[1] + "@"
+                    + System.identityHashCode(ctx.classLoader);
+            if (INSTALLED.contains(key)) continue;
+            if (ctx.forceReturn(t[0], t[1], null)) {
+                INSTALLED.add(key);
+                ctx.log("番茄拦截已安装 " + t[0] + "." + t[1] + " -> null");
             }
         }
         for (String[] t : FALSE_TARGETS) {
