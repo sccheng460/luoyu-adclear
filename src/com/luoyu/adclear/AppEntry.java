@@ -80,6 +80,11 @@ public class AppEntry {
                  + "热启动开屏一并关，展示入口回调完成兜底\n"
                  + "只拦广告，不碰会员/限速/文件传输";
         }
+        if ("com.netease.mail".equals(pkg)) {
+            return "开屏广告 · AnyThink/穿山甲/优量汇加载入口已断\n"
+                 + "易盾加固走 SDK 层拦截，失败回调走跳过分支\n"
+                 + "只拦广告，不碰邮件与会员";
+        }
         if ("com.MobileTicket".equals(pkg)) {
             return "开屏广告 · 倍孜 BeiZi 加载入口已断\n"
                  + "跳过方式：回调加载失败走正常跳过分支\n"

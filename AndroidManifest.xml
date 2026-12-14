@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.luoyu.adclear"
-    android:versionCode="55"
-    android:versionName="4.43">
+    android:versionCode="56"
+    android:versionName="4.44">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="33" />
 
@@ -25,6 +25,7 @@
         <package android:name="info.muge.appshare" />
         <package android:name="cn.soulapp.android" />
         <package android:name="com.baidu.netdisk" />
+        <package android:name="com.netease.mail" />
     </queries>
 
     <application
