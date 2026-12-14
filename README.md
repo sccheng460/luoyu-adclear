@@ -6,7 +6,7 @@
 每个 App 一套独立的 hook 策略，单条规则异常不影响其它 App。
 
 - 包名：`com.luoyu.adclear`
-- 当前版本：**4.45**（versionCode 57）
+- 当前版本：**4.46**（versionCode 58）
 - 运行环境：需要支持 libxposed 现代 API 102 的 LSPosed（4.29 起从旧版 API 82 迁移）
 - 架构：libxposed `XposedModule.onPackageReady` 入口 + 规则注册表，模块元数据在 `META-INF/xposed/`
 
@@ -23,7 +23,7 @@
 | 铁路12306 | `com.MobileTicket` | ✅ 规则已接入 | 梆加固，倍孜 BeiZi 开屏 SDK 层拦截 |
 | 携程旅行 | `ctrip.android.view` | ✅ 开屏 | 自研 adlib，Presenter 请求入口拦 + onNoAd 原生跳过，不碰启动链 |
 | 豆瓣 | `com.douban.frodo` | ⏸ 已移出作用域 | 规则源码保留，恢复只需改两处 |
-| 番茄免费小说 | `com.dragon.read` | ✅ 底部横幅 | 阅读页底部横幅请求/展示决策拦截，不碰金币激励 |
+| 番茄免费小说 | `com.dragon.read` | ✅ 横幅+内嵌卡 | 阅读页底部横幅 + 正文内嵌卡/整页广告（阅读流动态请求/插入拦截），不碰金币激励 |
 | AppShare | `info.muge.appshare` | ✅ 规则已接入 | TradPlus 聚合开屏/原生广告卡/横幅/插屏拦截，不碰激励 |
 | Soul | `cn.soulapp.android` | ✅ 规则已接入 | 广场信息流广告帖，穿山甲/优量汇 SDK 层拦截 |
 | 百度网盘 | `com.baidu.netdisk` | ✅ 规则已接入 | 开屏决策闸门强制不展示 + SDK 层拦截，不碰会员/限速 |

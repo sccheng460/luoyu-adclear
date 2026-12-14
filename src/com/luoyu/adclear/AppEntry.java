@@ -61,9 +61,9 @@ public class AppEntry {
                  + "跳过方式：走应用自身 noSplash 分支进主页";
         }
         if ("com.dragon.read".equals(pkg)) {
-            return "阅读页底部横幅 · 请求入口已断\n"
+            return "阅读页底部横幅+正文内嵌卡+整页广告 · 请求/插入入口已断\n"
                  + "展示决策 checkCanShowBanner 强制不可展示\n"
-                 + "只拦底部横幅，不碰金币激励与阅读书架";
+                 + "只拦横幅与内嵌卡，不碰金币激励与阅读书架";
         }
         if ("info.muge.appshare".equals(pkg)) {
             return "开屏广告 · TradPlus TPSplash 入口已断\n"
