@@ -85,6 +85,16 @@ public class AppEntry {
                  + "易盾加固走 SDK 层拦截，失败回调走跳过分支\n"
                  + "只拦广告，不碰邮件与会员";
         }
+        if ("com.coolapk.market".equals(pkg)) {
+            return "开屏/信息流广告 · AnyThink/穿山甲/优量汇/Mimo 加载入口已断\n"
+                 + "易盾加固走 SDK 层拦截，含壳后懒安装\n"
+                 + "失败回调走无广告分支";
+        }
+        if ("com.cainiao.wireless".equals(pkg)) {
+            return "开屏广告 · 三路竞价报空 + 缓存预览禁用\n"
+                 + "SDK 层拦截穿山甲/优量汇/美数/UBIX 等\n"
+                 + "AdsActivity 兜底直达首页，不碰包裹业务";
+        }
         if ("com.MobileTicket".equals(pkg)) {
             return "开屏广告 · 倍孜 BeiZi 加载入口已断\n"
                  + "跳过方式：回调加载失败走正常跳过分支\n"
