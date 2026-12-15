@@ -141,12 +141,10 @@ final class SdkAdBlocker {
         }
 
         // ---- ToBid / WindMill 聚合（懂球帝 8.8.0 实测 61 个 stub Activity）----
-        // Sigmob 风车聚合，公开 API 类名不混淆。开屏 loadAdAndShow/
-        // loadAdOnly/loadWaterfall 为请求入口，showAd 拦缓存物料成行
-        // （番茄教训）；失败回调 onSplashAdFailToLoad(WindMillError,
-        // String) 由 RuleContext 构造错误实例触发。激励 WMRewardAd 不拦。
-        TARGETS.put("com.windmill.sdk.splash.WMSplashAd", new String[]{
-                "loadAdAndShow", "loadAdOnly", "loadWaterfall", "showAd"});
+        // 开屏 WMSplashAd 不进通用表：4.48 通用拦截后懂球帝卡白屏，
+        // 监听器经 setSplashAdListener 存字段、字段扫描没打到失败回调，
+        // 开屏页干等。改 registerWindMillSplash 捕获监听器后定向回调。
+        // 激励 WMRewardAd 不拦。
         TARGETS.put("com.windmill.sdk.interstitial.WMInterstitialAd", new String[]{
                 "loadAd", "showAd"});
         TARGETS.put("com.windmill.sdk.natives.WMNativeAd", new String[]{"loadAd"});
@@ -219,10 +217,90 @@ final class SdkAdBlocker {
             }
             registerTtImplDiscovery(ctx);
             registerUbixImplDiscovery(ctx);
+            registerWindMillSplash(ctx);
             ctx.log("SdkAdBlocker: 已安装 " + INSTALLED.size() + "/" + totalTargets()
                     + " 个加载拦截（进程=" + ctx.processName + "）");
         } finally {
             installing.set(Boolean.FALSE);
+        }
+    }
+
+    /** WMSplashAd 实例 -> setSplashAdListener 捕获的监听器 */
+    private static final Map<Object, Object> WM_SPLASH_LISTENERS =
+            Collections.synchronizedMap(new java.util.WeakHashMap<Object, Object>());
+    private static volatile Object wmLastSplashListener;
+    private static volatile boolean wmSplashHooked;
+
+    /**
+     * WindMill 开屏专用拦截（懂球帝 4.48 白屏修复）。
+     * 通用拦截只拦加载、靠字段扫描找监听器回调失败，监听器存内部
+     * delegate 时扫不到，开屏页等不到回调卡白屏。改为：hook
+     * setSplashAdListener 捕获监听器，拦 load/show 时主线程异步
+     * （模拟 SDK 异步回调，避免 onCreate 内同步 finish 重入）定向
+     * 触发 onSplashAdFailToLoad / onSplashAdFailToPresent 走原生
+     * 跳主页分支；捕获不到时回退字段扫描。
+     */
+    private static void registerWindMillSplash(final RuleContext ctx) {
+        if (wmSplashHooked) return;
+        Class<?> clz = ctx.findClassOrNull("com.windmill.sdk.splash.WMSplashAd");
+        if (clz == null) return;
+        try {
+            ctx.hookAllBefore(clz, "setSplashAdListener",
+                    new RuleContext.BeforeBody() {
+                        @Override
+                        public void run(RuleContext.Param param) {
+                            if (param.args != null && param.args.length > 0
+                                    && param.args[0] != null) {
+                                WM_SPLASH_LISTENERS.put(param.thisObject,
+                                        param.args[0]);
+                                wmLastSplashListener = param.args[0];
+                            }
+                        }
+                    });
+            String[] methods = {"loadAdAndShow", "loadAdOnly",
+                    "loadWaterfall", "showAd"};
+            boolean any = false;
+            for (final String method : methods) {
+                String key = keyOf(clz.getName(), method, clz.getClassLoader());
+                if (INSTALLED.contains(key)) continue;
+                if (ctx.hookAllReplace(clz, method, new RuleContext.Body() {
+                    @Override
+                    public Object run(final RuleContext.Param param) {
+                        ctx.log("WMSplashAd." + method + "() blocked");
+                        final Object listener = WM_SPLASH_LISTENERS
+                                .get(param.thisObject);
+                        final Object target = listener != null
+                                ? listener : wmLastSplashListener;
+                        final String[] names = "showAd".equals(method)
+                                ? new String[]{"onSplashAdFailToPresent",
+                                        "onSplashAdFailToLoad"}
+                                : new String[]{"onSplashAdFailToLoad",
+                                        "onSplashAdFailToPresent"};
+                        new android.os.Handler(android.os.Looper.getMainLooper())
+                                .post(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        boolean ok = target != null
+                                                && ctx.invokeFailCallback(
+                                                        target, names);
+                                        if (!ok) ok = ctx.notifyLoadError(param);
+                                        ctx.log("WMSplashAd 失败回调"
+                                                + (ok ? "已触发" : "未触发"));
+                                    }
+                                });
+                        return null;
+                    }
+                })) {
+                    INSTALLED.add(key);
+                    any = true;
+                }
+            }
+            if (any) {
+                wmSplashHooked = true;
+                ctx.log("SdkAdBlocker: WindMill 开屏捕获式拦截已挂载");
+            }
+        } catch (Throwable t) {
+            ctx.log("SdkAdBlocker: WindMill 开屏挂载失败 " + t);
         }
     }
 
@@ -396,6 +474,13 @@ final class SdkAdBlocker {
                             return;
                         }
                         String name = (String) param.args[0];
+                        if ("com.windmill.sdk.splash.WMSplashAd".equals(name)
+                                && param.getResult() instanceof Class) {
+                            registerWindMillSplash(ctx.withClassLoader(
+                                    ((Class<?>) param.getResult())
+                                            .getClassLoader()));
+                            return;
+                        }
                         String[] methods = TARGETS.get(name);
                         if (methods == null) {
                             return;

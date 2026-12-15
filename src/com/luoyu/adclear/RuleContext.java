@@ -432,29 +432,69 @@ public class RuleContext {
      * 参数里没有时再扫 thisObject 的监听器字段——倍孜等 SDK 的
      * loadAd() 无参，监听器经 setAdListener 存在字段里。
      */
-    private static void notifyLoadError(Param param) {
+    public boolean notifyLoadError(Param param) {
         if (param.args != null) {
             for (Object arg : param.args) {
-                if (arg != null && invokeLoadError(arg)) return;
-            }
-        }
-        Object self = param.thisObject;
-        if (self == null) return;
-        for (Class<?> c = self.getClass(); c != null && c != Object.class;
-             c = c.getSuperclass()) {
-            for (Field f : c.getDeclaredFields()) {
-                if (Modifier.isStatic(f.getModifiers())) continue;
-                try {
-                    f.setAccessible(true);
-                    Object v = f.get(self);
-                    if (v != null && v != self && isListenerLike(v)
-                            && invokeLoadError(v)) {
-                        return;
-                    }
-                } catch (Throwable ignore) {
+                if (arg != null && invokeLoadError(arg)) {
+                    log("失败回调已触发（参数监听器 "
+                            + arg.getClass().getName() + "）");
+                    return true;
                 }
             }
         }
+        Object self = param.thisObject;
+        if (self == null) return false;
+        // 一层字段 + 一层嵌套 delegate 字段：WindMill 等聚合 SDK 把
+        // 监听器存在内部 delegate 里，只扫一层会漏（懂球帝白屏教训）
+        java.util.List<Object> level = new ArrayList<>();
+        level.add(self);
+        for (int depth = 0; depth < 2; depth++) {
+            java.util.List<Object> next = new ArrayList<>();
+            for (Object obj : level) {
+                for (Class<?> c = obj.getClass(); c != null && c != Object.class;
+                     c = c.getSuperclass()) {
+                    for (Field f : c.getDeclaredFields()) {
+                        if (Modifier.isStatic(f.getModifiers())) continue;
+                        try {
+                            f.setAccessible(true);
+                            Object v = unwrap(f.get(obj));
+                            if (v == null || v == self) continue;
+                            if (isListenerLike(v) && invokeLoadError(v)) {
+                                log("失败回调已触发（字段监听器 "
+                                        + v.getClass().getName() + "）");
+                                return true;
+                            }
+                            if (depth == 0 && isDelegateLike(v)) next.add(v);
+                        } catch (Throwable ignore) {
+                        }
+                    }
+                }
+            }
+            level = next;
+        }
+        log("失败回调未找到监听器（" + self.getClass().getName() + "）");
+        return false;
+    }
+
+    private static Object unwrap(Object v) {
+        if (v instanceof java.lang.ref.Reference) {
+            return ((java.lang.ref.Reference<?>) v).get();
+        }
+        return v;
+    }
+
+    /** SDK 内部 delegate/loader 对象（值得再往里扫一层找监听器） */
+    private static boolean isDelegateLike(Object v) {
+        String n = v.getClass().getName();
+        return n.startsWith("com.windmill") || n.startsWith("com.bytedance")
+                || n.startsWith("com.qq.e") || n.startsWith("com.anythink")
+                || n.contains("Delegate") || n.contains("Loader")
+                || n.contains("Manager");
+    }
+
+    /** 对指定监听器按名字优先级触发失败回调（WindMill 开屏专用） */
+    public boolean invokeFailCallback(Object listener, String... names) {
+        return listener != null && invokeLoadError(listener, names);
     }
 
     /** 类/父类/接口名带 Listener 才当广告监听器，避免误调业务对象 */
@@ -470,22 +510,46 @@ public class RuleContext {
     }
 
     private static boolean invokeLoadError(Object listener) {
-        String[] names = {"onError", "onAdError", "onAdFailed", "onLoadFail",
-                "onSplashAdLoadFail", "onAdLoadFail", "onFailed",
-                "onAdFailedToLoad", "onAdLoadFailed", "onLoadFailed",
-                "onAdRenderFail", "onRenderFail",
-                // ToBid/WindMill（懂球帝）：onSplashAdFailToLoad(WindMillError, String)
+        // 具体名字优先于通用 onError，避免误打到无关监听器把回调耗掉
+        return invokeLoadError(listener,
                 "onSplashAdFailToLoad", "onSplashAdFailToPresent",
                 "onInterstitialAdFailToLoad", "onInterstitialAdFailToPresent",
-                "onNativeAdLoadFail", "onBannerAdFailToLoad", "onAdFailToLoad"};
-        for (Method m : listener.getClass().getMethods()) {
-            boolean match = false;
-            for (String n : names) {
-                if (n.equals(m.getName())) { match = true; break; }
+                "onNativeAdLoadFail", "onBannerAdFailToLoad", "onAdFailToLoad",
+                "onSplashAdLoadFail", "onAdFailedToLoad", "onAdLoadFailed",
+                "onAdLoadFail", "onLoadFail", "onLoadFailed",
+                "onAdRenderFail", "onRenderFail",
+                "onAdError", "onAdFailed", "onFailed", "onError");
+    }
+
+    private static boolean invokeLoadError(Object listener, String... names) {
+        // 按名字优先级逐个找；declared 方法走父类链 + setAccessible，
+        // 匿名/包级私有监听器类 getMethods+invoke 会 IllegalAccess
+        // 被吞掉（懂球帝白屏教训）
+        java.util.List<Method> all = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (Class<?> c = listener.getClass(); c != null && c != Object.class;
+             c = c.getSuperclass()) {
+            for (Method m : c.getDeclaredMethods()) {
+                StringBuilder sig = new StringBuilder(m.getName()).append('(');
+                for (Class<?> p : m.getParameterTypes()) {
+                    sig.append(p.getName()).append(',');
+                }
+                if (seen.add(sig.toString())) all.add(m);
             }
-            if (!match) continue;
+        }
+        for (String name : names) {
+            for (Method m : all) {
+                if (!name.equals(m.getName())) continue;
+                if (tryInvokeFail(listener, m)) return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean tryInvokeFail(Object listener, Method m) {
             Class<?>[] pt = m.getParameterTypes();
             try {
+                m.setAccessible(true);
                 if (pt.length == 2 && pt[0] == int.class && pt[1] == String.class) {
                     m.invoke(listener, 0, "blocked by AdPass");
                     return true;
@@ -522,7 +586,6 @@ public class RuleContext {
                 }
             } catch (Throwable ignore) {
             }
-        }
         return false;
     }
 
