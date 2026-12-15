@@ -85,6 +85,11 @@ public class AppEntry {
                  + "下游穿山甲/优量汇/快手/百度一并拦截，缓存物料不展示\n"
                  + "爱加密加固走 SDK 层拦截，不碰会员与比赛业务";
         }
+        if ("com.sina.weibo".equals(pkg)) {
+            return "开屏广告 · hasFlashAd 闸门强制不展示，加载入口已断\n"
+                 + "信息流广告帖 · 数据入口过滤 isAd 广告帖\n"
+                 + "自有 mobileads 系统拦截，不碰会员/付费";
+        }
         if ("com.netease.mail".equals(pkg)) {
             return "开屏广告 · AnyThink/穿山甲/优量汇加载入口已断\n"
                  + "易盾加固走 SDK 层拦截，失败回调走跳过分支\n"
