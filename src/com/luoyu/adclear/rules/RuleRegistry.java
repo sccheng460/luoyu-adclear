@@ -25,8 +25,8 @@ public final class RuleRegistry {
         RULES.add(new SoulRule());       // cn.soulapp.android Soul（广场信息流广告，穿山甲/优量汇 SDK 层拦截）
         RULES.add(new BaiDuWangPanRule()); // com.baidu.netdisk 百度网盘（开屏决策闸门 + SDK 层拦截）
         RULES.add(new WangYiYouXiangRule()); // com.netease.mail 网易邮箱大师（易盾加固，AnyThink/穿山甲/优量汇 SDK 层拦截）
-        RULES.add(new DongQiuDiRule());
-        RULES.add(new WeiBoRule());      // com.sina.weibo 微博（自有 mobileads 开屏闸门+信息流广告帖过滤）  // com.dongqiudi.news 懂球帝（爱加密加固，WindMill 聚合+穿山甲/优量汇/快手/百度 SDK 层拦截，2026-12-15 重新接入）
+        RULES.add(new WeiBoRule());      // com.sina.weibo 微博（信息流广告帖多信号过滤，开屏不拦保启动）
+        // RULES.add(new DongQiuDiRule()); // 懂球帝已停用（4.51 真机仍闪退，爱加密反注入，撤规则保可用，源码保留不注册）
         // RULES.add(new ZhongGuoYiDongRule()); // 中国移动已停用（2026-12-13 反注入进程自杀闪退，用户放弃，源码保留不注册）
         // RULES.add(new Mu3icRule());   // com.robb3n.mu3ic    Mu3ic
         // RULES.add(new DoubanRule());  // com.douban.frodo    豆瓣

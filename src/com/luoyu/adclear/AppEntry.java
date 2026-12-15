@@ -81,12 +81,11 @@ public class AppEntry {
                  + "只拦广告，不碰会员/限速/文件传输";
         }
         if ("com.dongqiudi.news".equals(pkg)) {
-            return "首页弹窗/插屏广告 · 下游穿山甲/优量汇/快手/百度加载入口已断\n"
-                 + "WindMill 插屏/原生/Banner 一并拦截，开屏保启动暂不拦\n"
-                 + "爱加密加固走 SDK 层拦截，不碰会员与比赛业务";
+            return "已停用 · 爱加密反注入致真机闪退，撤规则保可用\n"
+                 + "4.52 起移出作用域，不再注入懂球帝";
         }
         if ("com.sina.weibo".equals(pkg)) {
-            return "信息流广告帖 · 数据入口过滤 isAd 广告帖\n"
+            return "信息流广告帖 · 数据入口多信号过滤（is_ad/adInfo）\n"
                  + "开屏保启动暂不拦（4.50 真机白屏已撤开屏 hook）\n"
                  + "不碰会员/付费";
         }

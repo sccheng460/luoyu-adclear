@@ -4,7 +4,11 @@ import com.luoyu.adclear.AppRule;
 import com.luoyu.adclear.RuleContext;
 
 /**
- * 懂球帝 com.dongqiudi.news 8.8.0 —— 去开屏 + 首页弹窗广告
+ * 【已停用 4.52】懂球帝 com.dongqiudi.news 8.8.0 —— 去开屏 + 首页弹窗广告
+ *
+ * 4.51 真机收窄到只留下游 SDK 通用拦截仍闪退，判定爱加密加固反注入
+ * （中国移动先例）。4.52 起 RuleRegistry 注销、scope.list 移除，
+ * 撤规则保可用；本文件保留备查，不要重新注册。
  *
  * 2026-12-13 曾按用户要求移除，2026-12-15 用户重新下载要用，重新接入。
  * 8.8.0 官方包同版实测（证据见 intake ANALYSIS.md）：爱加密加固
