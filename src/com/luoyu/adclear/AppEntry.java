@@ -80,6 +80,11 @@ public class AppEntry {
                  + "热启动开屏一并关，展示入口回调完成兜底\n"
                  + "只拦广告，不碰会员/限速/文件传输";
         }
+        if ("com.dongqiudi.news".equals(pkg)) {
+            return "开屏/首页弹窗广告 · WindMill 聚合加载入口已断\n"
+                 + "下游穿山甲/优量汇/快手/百度一并拦截，缓存物料不展示\n"
+                 + "爱加密加固走 SDK 层拦截，不碰会员与比赛业务";
+        }
         if ("com.netease.mail".equals(pkg)) {
             return "开屏广告 · AnyThink/穿山甲/优量汇加载入口已断\n"
                  + "易盾加固走 SDK 层拦截，失败回调走跳过分支\n"

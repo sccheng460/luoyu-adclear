@@ -6,7 +6,7 @@
 每个 App 一套独立的 hook 策略，单条规则异常不影响其它 App。
 
 - 包名：`com.luoyu.adclear`
-- 当前版本：**4.47**（versionCode 59）
+- 当前版本：**4.48**（versionCode 60）
 - 运行环境：需要支持 libxposed 现代 API 102 的 LSPosed（4.29 起从旧版 API 82 迁移）
 - 架构：libxposed `XposedModule.onPackageReady` 入口 + 规则注册表，模块元数据在 `META-INF/xposed/`
 
@@ -28,6 +28,7 @@
 | Soul | `cn.soulapp.android` | ✅ 规则已接入 | 广场信息流广告帖，穿山甲/优量汇 SDK 层拦截 |
 | 百度网盘 | `com.baidu.netdisk` | ✅ 规则已接入 | 开屏决策闸门强制不展示 + SDK 层拦截，不碰会员/限速 |
 | 网易邮箱大师 | `com.netease.mail` | ✅ 规则已接入 | 易盾加固，AnyThink/穿山甲/优量汇 SDK 层开屏拦截，不碰邮件/会员 |
+| 懂球帝 | `com.dongqiudi.news` | ✅ 规则已接入 | 爱加密加固，WindMill 聚合+穿山甲/优量汇/快手/百度 SDK 层开屏/弹窗拦截（2026-12-15 重新接入） |
 
 ---
 

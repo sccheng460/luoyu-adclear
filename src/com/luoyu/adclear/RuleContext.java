@@ -473,7 +473,11 @@ public class RuleContext {
         String[] names = {"onError", "onAdError", "onAdFailed", "onLoadFail",
                 "onSplashAdLoadFail", "onAdLoadFail", "onFailed",
                 "onAdFailedToLoad", "onAdLoadFailed", "onLoadFailed",
-                "onAdRenderFail", "onRenderFail"};
+                "onAdRenderFail", "onRenderFail",
+                // ToBid/WindMill（懂球帝）：onSplashAdFailToLoad(WindMillError, String)
+                "onSplashAdFailToLoad", "onSplashAdFailToPresent",
+                "onInterstitialAdFailToLoad", "onInterstitialAdFailToPresent",
+                "onNativeAdLoadFail", "onBannerAdFailToLoad", "onAdFailToLoad"};
         for (Method m : listener.getClass().getMethods()) {
             boolean match = false;
             for (String n : names) {
@@ -504,10 +508,44 @@ public class RuleContext {
                     m.invoke(listener, new Object[]{null});
                     return true;
                 }
+                // WindMill onSplashAdFailToLoad(WindMillError, String)：
+                // 错误对象尽量构造实例（应用可能解引用），构造不了传 null
+                if (pt.length == 2 && !pt[0].isPrimitive()
+                        && pt[1] == String.class) {
+                    m.invoke(listener, makeError(pt[0]), "blocked by AdPass");
+                    return true;
+                }
+                if (pt.length == 2 && pt[0] == String.class
+                        && !pt[1].isPrimitive()) {
+                    m.invoke(listener, "blocked by AdPass", makeError(pt[1]));
+                    return true;
+                }
             } catch (Throwable ignore) {
             }
         }
         return false;
+    }
+
+    /** 反射构造 SDK 错误对象（WindMillError 等），常见构造签名逐个试 */
+    private static Object makeError(Class<?> type) {
+        if (type == String.class) return "blocked by AdPass";
+        Object[][] tries = {
+                {new Class<?>[]{int.class, String.class}, new Object[]{0, "blocked by AdPass"}},
+                {new Class<?>[]{String.class, int.class}, new Object[]{"blocked by AdPass", 0}},
+                {new Class<?>[]{String.class}, new Object[]{"blocked by AdPass"}},
+                {new Class<?>[]{int.class}, new Object[]{0}},
+                {new Class<?>[]{}, new Object[]{}},
+        };
+        for (Object[] t : tries) {
+            try {
+                java.lang.reflect.Constructor<?> c =
+                        type.getDeclaredConstructor((Class<?>[]) t[0]);
+                c.setAccessible(true);
+                return c.newInstance((Object[]) t[1]);
+            } catch (Throwable ignore) {
+            }
+        }
+        return null;
     }
 
     static Object defaultFor(Param param) {

@@ -140,6 +140,31 @@ final class SdkAdBlocker {
             TARGETS.put(cls, new String[]{"loadAd", "showAd"});
         }
 
+        // ---- ToBid / WindMill 聚合（懂球帝 8.8.0 实测 61 个 stub Activity）----
+        // Sigmob 风车聚合，公开 API 类名不混淆。开屏 loadAdAndShow/
+        // loadAdOnly/loadWaterfall 为请求入口，showAd 拦缓存物料成行
+        // （番茄教训）；失败回调 onSplashAdFailToLoad(WindMillError,
+        // String) 由 RuleContext 构造错误实例触发。激励 WMRewardAd 不拦。
+        TARGETS.put("com.windmill.sdk.splash.WMSplashAd", new String[]{
+                "loadAdAndShow", "loadAdOnly", "loadWaterfall", "showAd"});
+        TARGETS.put("com.windmill.sdk.interstitial.WMInterstitialAd", new String[]{
+                "loadAd", "showAd"});
+        TARGETS.put("com.windmill.sdk.natives.WMNativeAd", new String[]{"loadAd"});
+        TARGETS.put("com.windmill.sdk.banner.WMBannerView", new String[]{"loadAd"});
+
+        // ---- 快手联盟（懂球帝 8.8.0 manifest kwad 组件实测）----
+        // 统一加载入口 AdLoader.loadAd；不拦 KsAdSDK.init（初始化教训）。
+        TARGETS.put("com.kwad.sdk.api.AdLoader", new String[]{"loadAd"});
+
+        // ---- 百度联盟（懂球帝 8.8.0 manifest mobads 组件实测）----
+        // 只拦开屏/原生/插屏，激励 AdRewardVideo 不拦。
+        for (String cls : new String[]{
+                "com.baidu.mobads.sdk.api.AdSplash",
+                "com.baidu.mobads.sdk.api.AdNative",
+                "com.baidu.mobads.sdk.api.AdInterstitial"}) {
+            TARGETS.put(cls, new String[]{"loadAd"});
+        }
+
         // UBIX（菜鸟 844 类）manager 全是接口，实现类混淆，
         // 走下方工厂实现类发现，不进 TARGETS。
         // 不拦各 SDK 的 init：未初始化时部分应用会 NPE，拦加载入口足够
