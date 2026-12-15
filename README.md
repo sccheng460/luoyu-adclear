@@ -6,7 +6,7 @@
 每个 App 一套独立的 hook 策略，单条规则异常不影响其它 App。
 
 - 包名：`com.luoyu.adclear`
-- 当前版本：**4.52**（versionCode 64）
+- 当前版本：**4.53**（versionCode 65）
 - 运行环境：需要支持 libxposed 现代 API 102 的 LSPosed（4.29 起从旧版 API 82 迁移）
 - 架构：libxposed `XposedModule.onPackageReady` 入口 + 规则注册表，模块元数据在 `META-INF/xposed/`
 
@@ -29,7 +29,7 @@
 | 百度网盘 | `com.baidu.netdisk` | ✅ 规则已接入 | 开屏决策闸门强制不展示 + SDK 层拦截，不碰会员/限速 |
 | 网易邮箱大师 | `com.netease.mail` | ✅ 规则已接入 | 易盾加固，AnyThink/穿山甲/优量汇 SDK 层开屏拦截，不碰邮件/会员 |
 | 懂球帝 | `com.dongqiudi.news` | ⏸ 已停用移出作用域 | 爱加密反注入，4.48 白屏/4.50 segfault/4.51 收窄后仍闪退，4.52 撤规则保可用，源码保留 |
-| 微博 | `com.sina.weibo` | ⚠️ 收窄保启动 | 只留信息流广告帖数据入口过滤（4.52 改 is_ad/adInfo/mAdObject 多信号判定，isAd() 只判 mblogtype 漏粉丝通广告帖）；开屏 hook 致真机白屏已撤、开屏残留，不碰会员/付费 |
+| 微博 | `com.sina.weibo` | ⚠️ 收窄保启动 | 只留信息流广告帖数据入口过滤（4.52 改 is_ad/adInfo/mAdObject 多信号判定，isAd() 只判 mblogtype 漏粉丝通广告帖）；4.53 轻量试开屏闸门 hasFlashAd/isReady 置 false（4.50 全套开屏 hook 致真机白屏已撤），不碰会员/付费 |
 
 ---
 

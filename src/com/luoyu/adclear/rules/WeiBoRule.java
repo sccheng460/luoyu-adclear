@@ -23,6 +23,12 @@ import java.util.List;
  * 只判 isAd() 等于没过滤。改多信号判定：is_ad!=0、adInfo 内容非空、
  * mAdObject 非空、isAd() 任一命中即删。
  *
+ * 4.53 用户要求再试开屏，轻量单变量：只把 AdSdk.hasFlashAd/
+ * AdSdk.isReady/FlashAd.isReady 闸门强制 false（让它以为无缓存
+ * 开屏），不拦 initFlashAd、不拦 loadAndShowAd/show、不挂
+ * SdkAdBlocker。若 hasFlashAd=false 后仍走 initFlashAd 拉广告
+ * 展示，开屏仍会残留，凭日志再定下一步，不擅自加拦截点。
+ *
  * 入口签名 dex 实测对得上：MBlogListBaseObject.setStatuses/setTrends
  * (List)V、getStatuses/getStatusesCopy/getTrends()List（getter 直接
  * 返回 statuses/trends 字段原列表，原地过滤有效，classes19 有 63 处
@@ -40,6 +46,10 @@ public class WeiBoRule implements AppRule {
             "com.sina.weibo.models.MBlogListBaseObject";
     private static final String CARD_LIST =
             "com.sina.weibo.models.CardMblogList";
+    private static final String AD_SDK =
+            "com.sina.weibo.mobileads.controller.AdSdk";
+    private static final String FLASH_AD =
+            "com.sina.weibo.mobileads.view.FlashAd";
 
     @Override
     public String packageName() {
@@ -97,7 +107,15 @@ public class WeiBoRule implements AppRule {
         ctx.after(CARD_LIST, "getMblogList", filterResult);
         ctx.after(CARD_LIST, "getGroupItemList", filterResult);
 
-        ctx.log("微博：信息流广告帖过滤已挂载（多信号判定，开屏不拦保启动）");
+        // 4.53 轻量单变量试开屏：只置闸门 false，不拦 initFlashAd/展示
+        boolean g1 = ctx.forceReturn(AD_SDK, "hasFlashAd", Boolean.FALSE);
+        boolean g2 = ctx.forceReturn(AD_SDK, "isReady", Boolean.FALSE);
+        boolean g3 = ctx.forceReturn(FLASH_AD, "isReady", Boolean.FALSE);
+        ctx.log("微博开屏闸门 hasFlashAd/isReady 已置 false"
+                + "（AdSdk.hasFlashAd=" + g1 + " AdSdk.isReady=" + g2
+                + " FlashAd.isReady=" + g3 + "）");
+
+        ctx.log("微博：信息流广告帖过滤已挂载（多信号判定）");
     }
 
     private static void hookBefore(RuleContext ctx, String className,

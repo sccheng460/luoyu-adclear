@@ -86,7 +86,7 @@ public class AppEntry {
         }
         if ("com.sina.weibo".equals(pkg)) {
             return "信息流广告帖 · 数据入口多信号过滤（is_ad/adInfo）\n"
-                 + "开屏保启动暂不拦（4.50 真机白屏已撤开屏 hook）\n"
+                 + "开屏闸门轻量置 false 试行（4.50 全套 hook 白屏已撤）\n"
                  + "不碰会员/付费";
         }
         if ("com.netease.mail".equals(pkg)) {
