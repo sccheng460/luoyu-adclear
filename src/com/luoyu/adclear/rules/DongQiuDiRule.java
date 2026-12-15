@@ -13,11 +13,16 @@ import com.luoyu.adclear.RuleContext;
  * 61 个 windmill stub Activity），下游穿山甲 / 优量汇 / 快手 / 百度
  * （manifest 组件实测）；AnyThink/TradPlus/倍孜/美数/UBIX/华为广告无痕迹。
  *
- * 策略：SdkAdBlocker 通用拦截聚合层与下游加载入口（WindMill 开屏
- * loadAdAndShow/loadAdOnly + showAd 拦缓存成行、插屏/原生/Banner、
- * 穿山甲实现类发现、优量汇、快手 AdLoader、百度 mobads），爱加密壳
- * 类后到靠 attach + loadClass + 生命周期懒安装覆盖，失败回调
- * onSplashAdFailToLoad(WindMillError,String) 走原生跳过分支。
+ * 策略（4.51 收窄保启动）：只走 SdkAdBlocker 下游通用拦截
+ * （穿山甲实现类发现、优量汇、快手 AdLoader、百度 mobads）+
+ * WindMill 插屏/原生/Banner，爱加密壳类后到靠 attach + loadClass +
+ * 生命周期懒安装覆盖。
+ *
+ * 4.48 通用拦 WindMill 开屏卡白屏，4.49 改捕获 setSplashAdListener
+ * 定向回调失败，4.50 真机实测开屏 native segfault 闪退
+ * （BaseSplashActivity，取消作用域恢复正常）。4.51 起去掉 WindMill
+ * 开屏捕获式拦截全套（setSplashAdListener/WMSplashAd hook），
+ * 开屏广告可能残留，保启动优先，凭日志再迭代。
  *
  * 与 8.7.5 旧规则的差异：不再拦 KsAdSDK.init（不拦初始化，携程
  * 闪退教训）；去掉 Instrumentation/Activity 类名模式拦截（开屏在
@@ -44,8 +49,10 @@ public class DongQiuDiRule implements AppRule {
 
     @Override
     public void apply(RuleContext ctx) throws Throwable {
-        SdkAdBlocker.apply(ctx);
-        ctx.log("懂球帝：SDK 层开屏/弹窗广告加载已拦截"
-                + "（WindMill 聚合 / 穿山甲 / 优量汇 / 快手 / 百度）");
+        // false = 不挂 WindMill 开屏捕获式拦截（4.50 真机 segfault）
+        SdkAdBlocker.apply(ctx, false);
+        ctx.log("懂球帝：下游 SDK 广告加载已拦截"
+                + "（穿山甲 / 优量汇 / 快手 / 百度 + WindMill 插屏/原生/Banner，"
+                + "WindMill 开屏不拦保启动）");
     }
 }

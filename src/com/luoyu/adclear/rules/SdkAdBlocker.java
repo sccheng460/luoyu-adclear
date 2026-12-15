@@ -143,7 +143,9 @@ final class SdkAdBlocker {
         // ---- ToBid / WindMill 聚合（懂球帝 8.8.0 实测 61 个 stub Activity）----
         // 开屏 WMSplashAd 不进通用表：4.48 通用拦截后懂球帝卡白屏，
         // 监听器经 setSplashAdListener 存字段、字段扫描没打到失败回调，
-        // 开屏页干等。改 registerWindMillSplash 捕获监听器后定向回调。
+        // 开屏页干等。4.49 改 registerWindMillSplash 捕获监听器定向回调，
+        // 但 4.50 真机懂球帝开屏 native segfault 闪退，4.51 起懂球帝
+        // 关闭捕获式拦截保启动（apply(ctx,false)），开屏可能残留。
         // 激励 WMRewardAd 不拦。
         TARGETS.put("com.windmill.sdk.interstitial.WMInterstitialAd", new String[]{
                 "loadAd", "showAd"});
@@ -183,7 +185,19 @@ final class SdkAdBlocker {
     private SdkAdBlocker() {
     }
 
+    /**
+     * 是否挂 WindMill 开屏捕获式拦截。单进程只跑一条规则，静态标志即可。
+     * 懂球帝 4.50 真机开屏 native segfault，4.51 起该 App 关闭此项保启动，
+     * 只留下游 SDK 与 WindMill 插屏/原生/Banner 通用拦截。
+     */
+    private static volatile boolean windMillSplashEnabled = true;
+
     static void apply(final RuleContext ctx) {
+        apply(ctx, true);
+    }
+
+    static void apply(final RuleContext ctx, boolean windMillSplash) {
+        windMillSplashEnabled = windMillSplash;
         installAll(ctx);
         registerLoadClassWatcher(ctx);
         registerAttachRetry(ctx);
@@ -217,7 +231,9 @@ final class SdkAdBlocker {
             }
             registerTtImplDiscovery(ctx);
             registerUbixImplDiscovery(ctx);
-            registerWindMillSplash(ctx);
+            if (windMillSplashEnabled) {
+                registerWindMillSplash(ctx);
+            }
             ctx.log("SdkAdBlocker: 已安装 " + INSTALLED.size() + "/" + totalTargets()
                     + " 个加载拦截（进程=" + ctx.processName + "）");
         } finally {
@@ -474,7 +490,8 @@ final class SdkAdBlocker {
                             return;
                         }
                         String name = (String) param.args[0];
-                        if ("com.windmill.sdk.splash.WMSplashAd".equals(name)
+                        if (windMillSplashEnabled
+                                && "com.windmill.sdk.splash.WMSplashAd".equals(name)
                                 && param.getResult() instanceof Class) {
                             registerWindMillSplash(ctx.withClassLoader(
                                     ((Class<?>) param.getResult())

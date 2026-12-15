@@ -12,6 +12,7 @@ public class Hook extends XposedModule {
     @Override
     public void onModuleLoaded(ModuleLoadedParam param) {
         processName = param.getProcessName();
+        Logger.attachModule(this);
         Logger.log("模块已载入，进程=" + processName
                 + "，框架=" + getFrameworkName() + " " + getFrameworkVersion()
                 + "，API=" + getApiVersion());
