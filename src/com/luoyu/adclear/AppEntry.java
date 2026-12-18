@@ -71,9 +71,9 @@ public class AppEntry {
                  + "只拦开屏/原生/横幅/插屏，不碰激励与下载";
         }
         if ("cn.soulapp.android".equals(pkg)) {
-            return "开屏+广场信息流广告帖 · 穿山甲/优量汇/京东联盟加载入口已断\n"
+            return "开屏+广场信息流广告帖 · 聚合总闸已断（含直客/缓存）\n"
                  + "失败回调走无广告分支，信息流不插广告\n"
-                 + "只拦广告，不碰聊天/匹配";
+                 + "只拦广告，不碰聊天/匹配/激励";
         }
         if ("com.baidu.netdisk".equals(pkg)) {
             return "开屏广告 · 决策闸门 isShowSplash 强制不展示\n"

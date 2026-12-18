@@ -6,7 +6,7 @@
 每个 App 一套独立的 hook 策略，单条规则异常不影响其它 App。
 
 - 包名：`com.luoyu.adclear`
-- 当前版本：**4.54**（versionCode 66）
+- 当前版本：**4.55**（versionCode 67）
 - 运行环境：需要支持 libxposed 现代 API 102 的 LSPosed（4.29 起从旧版 API 82 迁移）
 - 架构：libxposed `XposedModule.onPackageReady` 入口 + 规则注册表，模块元数据在 `META-INF/xposed/`
 
@@ -25,7 +25,7 @@
 | 豆瓣 | `com.douban.frodo` | ⏸ 已移出作用域 | 规则源码保留，恢复只需改两处 |
 | 番茄免费小说 | `com.dragon.read` | ✅ 横幅+内嵌卡 | 阅读页底部横幅 + 正文内嵌卡/整页广告（阅读流动态请求/插入拦截），不碰金币激励 |
 | AppShare | `info.muge.appshare` | ✅ 规则已接入 | TradPlus 聚合开屏/原生广告卡/横幅/插屏拦截，不碰激励 |
-| Soul | `cn.soulapp.android` | ✅ 规则已接入 | 开屏+广场信息流广告帖，穿山甲/优量汇/京东联盟 SDK 层拦截（4.54 补京东联盟，4.40 只拦两家漏 JD 开屏与原生帖）+ 广告帖 ViewHolder 兜底隐藏 |
+| Soul | `cn.soulapp.android` | ✅ 规则已接入 | 开屏+广场信息流广告帖，聚合总闸 AdRequester 签名定位拦截（4.55，含 soulad 直客/离线缓存，激励放行）+ 穿山甲/优量汇/京东联盟 SDK 层 + 广告帖 ViewHolder 兜底隐藏 |
 | 百度网盘 | `com.baidu.netdisk` | ✅ 规则已接入 | 开屏决策闸门强制不展示 + SDK 层拦截，不碰会员/限速 |
 | 网易邮箱大师 | `com.netease.mail` | ✅ 规则已接入 | 易盾加固，AnyThink/穿山甲/优量汇 SDK 层开屏拦截，不碰邮件/会员 |
 | 懂球帝 | `com.dongqiudi.news` | ⏸ 已停用移出作用域 | 爱加密反注入，4.48 白屏/4.50 segfault/4.51 收窄后仍闪退，4.52 撤规则保可用，源码保留 |
