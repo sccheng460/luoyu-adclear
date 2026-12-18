@@ -41,11 +41,10 @@ public class AppEntry {
                  + "跳过方式：原生 n1()，退后台回来再跳";
         }
         if ("com.fcbox.hivebox".equals(pkg)) {
-            return "开屏广告 · 竞价 SDK 全部断开\n"
-                 + "首页弹窗 · PopupAdWindow 不创建\n"
-                 + "摇一摇误触跳转\n"
+            return "开屏广告 · 自有聚合加载入口已断（签名特征定位）\n"
+                 + "开屏展示层不渲染，兜底直跳主页\n"
                  + "首页横幅：走 XBanner 列表过滤\n"
-                 + "跳过方式：原生 e0() 三段兜底";
+                 + "不拦初始化，不碰取件派件业务";
         }
         if ("ctrip.android.view".equals(pkg)) {
             return "开屏广告 · 首页 Presenter 请求入口已断\n"
