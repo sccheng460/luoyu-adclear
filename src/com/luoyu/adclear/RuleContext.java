@@ -516,7 +516,7 @@ public class RuleContext {
                 "onInterstitialAdFailToLoad", "onInterstitialAdFailToPresent",
                 "onNativeAdLoadFail", "onBannerAdFailToLoad", "onAdFailToLoad",
                 "onSplashAdLoadFail", "onAdFailedToLoad", "onAdLoadFailed",
-                "onAdLoadFail", "onLoadFail", "onLoadFailed",
+                "onAdLoadFail", "onLoadFail", "onLoadFailed", "onLoadFailure",
                 "onAdRenderFail", "onRenderFail",
                 "onAdError", "onAdFailed", "onFailed", "onError");
     }

@@ -165,6 +165,22 @@ final class SdkAdBlocker {
             TARGETS.put(cls, new String[]{"loadAd"});
         }
 
+        // ---- 京东联盟 JAD（Soul 6.45.0 实测 1245 类，开屏 JD 广告）----
+        // 公开 API 类未混淆：JADSplash/JADNative/JADInterstitial/
+        // JADBanner 均 loadAd(listener)，监听器失败回调
+        // onLoadFailure(int,String)；preloadAd 无参拦缓存预加载，
+        // 防缓存物料绕过 loadAd 直接展示。Soul 4.40 只拦穿山甲/
+        // 优量汇，开屏与信息流 JD 原生全漏（4.54 真机截图实锤）。
+        // 不拦 JADYunSdk 初始化。
+        for (String cls : new String[]{
+                "com.jd.ad.sdk.splash.JADSplash",
+                "com.jd.ad.sdk.interstitial.JADInterstitial",
+                "com.jd.ad.sdk.banner.JADBanner"}) {
+            TARGETS.put(cls, new String[]{"loadAd", "preloadAd"});
+        }
+        TARGETS.put("com.jd.ad.sdk.nativead.JADNative",
+                new String[]{"loadAd"});
+
         // UBIX（菜鸟 844 类）manager 全是接口，实现类混淆，
         // 走下方工厂实现类发现，不进 TARGETS。
         // 不拦各 SDK 的 init：未初始化时部分应用会 NPE，拦加载入口足够
