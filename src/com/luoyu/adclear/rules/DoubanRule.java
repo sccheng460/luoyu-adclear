@@ -19,7 +19,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * 豆瓣 com.douban.frodo —— 去开屏广告（4.58 重新接入）
+ * 豆瓣 com.douban.frodo —— 去开屏广告（4.58 重新接入，4.59 缓存直显补强）
  *
  * 用户 7.137.0 开屏广告（每日福利，跳过4）。样本 7.139.0
  * （versionCode 368，应用宝 CDN，MD5 与下载页一致）实测：
@@ -70,9 +70,14 @@ public class DoubanRule implements AppRule {
             "com.douban.frodo.activity.SplashActivity",
             "com.douban.frodo.splash.SplashActivityHot"};
 
-    private static final long[] SKIP_CLICK_STAGES = {800L, 2000L, 3500L};
+    private static final long[] SKIP_CLICK_STAGES =
+            {300L, 800L, 1500L, 2500L, 4000L};
+    private static final String[] DISPLAY_CLASSES = {
+            "com.douban.frodo.splash.SplashAdShowUtils",
+            "com.douban.frodo.splash.requester.SplashAdNewRequestor"};
 
     private final AtomicBoolean gateInstalled = new AtomicBoolean(false);
+    private final AtomicBoolean displayInstalled = new AtomicBoolean(false);
     private final AtomicInteger gateRetries = new AtomicInteger();
     private final java.util.Map<Activity, Boolean> skipClicked =
             Collections.synchronizedMap(new WeakHashMap<Activity, Boolean>());
@@ -95,14 +100,16 @@ public class DoubanRule implements AppRule {
             ctx.log("豆瓣：SDK 层挂载异常已吞 " + t);
         }
         installGate(ctx);
+        installDisplay(ctx);
         registerGateRetry(ctx);
-        int skip = 0;
-        for (String act : SPLASH_ACTIVITIES) {
-            skip += installSkipClick(ctx, act);
-        }
+        // 4.59: 易盾抽取的 SplashActivity 类在注入时不可见，4.58 按类名
+        // 直挂 onResume 全落空（日志跳过键兜底 0/2）。改挂全局
+        // Activity.onResume，运行时按类名识别开屏页再点跳过键。
+        boolean skip = installGlobalSkipClick(ctx);
         ctx.log("豆瓣：总闸" + (gateInstalled.get() ? "已挂" : "待重试")
+                + " + 展示层" + (displayInstalled.get() ? "已挂" : "待重试")
                 + " + SDK 层拦截（穿山甲/优量汇/京东联盟等）"
-                + " + 跳过键兜底 " + skip + "/" + SPLASH_ACTIVITIES.length);
+                + " + 跳过键兜底(全局onResume)" + (skip ? "已挂" : "失败"));
     }
 
     // ---------------------------------------------------------- 聚合总闸
@@ -165,17 +172,19 @@ public class DoubanRule implements AppRule {
 
     /** 易盾壳解密后类才可见时，在 Application/Activity onCreate 前重试 */
     private void registerGateRetry(final RuleContext ctx) {
-        if (gateInstalled.get()) return;
+        if (gateInstalled.get() && displayInstalled.get()) return;
         RuleContext.BeforeBody retry = new RuleContext.BeforeBody() {
             @Override
             public void run(RuleContext.Param param) {
-                if (gateInstalled.get()) return;
+                if (gateInstalled.get() && displayInstalled.get()) return;
                 if (gateRetries.incrementAndGet() > 30) return;
                 Object self = param.thisObject;
                 ClassLoader loader = self != null
                         ? self.getClass().getClassLoader() : ctx.classLoader;
-                installGate(loader != null
-                        ? ctx.withClassLoader(loader) : ctx);
+                RuleContext c = loader != null
+                        ? ctx.withClassLoader(loader) : ctx;
+                installGate(c);
+                installDisplay(c);
             }
         };
         try {
@@ -246,25 +255,94 @@ public class DoubanRule implements AppRule {
         return false;
     }
 
+    // ------------------------------------------------- 展示层（缓存直显）
+
+    /**
+     * 4.58 实测：总闸已挂但无拦下日志，开屏为缓存物料直显绕过请求。
+     * 展示类 SplashAdShowUtils/SplashAdNewRequestor 被易盾抽取，
+     * 注入时不可见，靠 onCreate 重试 + 签名特征定位：
+     * void 返回、参数含广告实体类型（DoubanAd/DoubanAds/SplashBid/
+     * PreloadAd）的声明方法即物料绑定/展示入口，拦下不渲染；
+     * 不返回 null view、不 finish、不直跳主页，开屏页靠原生跳过键
+     * /自身倒计时退出（丰巢教训）。suspend 方法（Continuation 参数）
+     * 跳过，拦了返回 null 调用方易 NPE。
+     */
+    private void installDisplay(final RuleContext ctx) {
+        if (displayInstalled.get()) return;
+        int total = 0;
+        for (String cn : DISPLAY_CLASSES) {
+            Class<?> clz = ctx.findClassOrNull(cn);
+            if (clz == null) continue;
+            Method[] methods;
+            try {
+                methods = clz.getDeclaredMethods();
+            } catch (Throwable t) {
+                continue;
+            }
+            for (final Method m : methods) {
+                if (m.getReturnType() != void.class) continue;
+                if (Modifier.isAbstract(m.getModifiers())
+                        || Modifier.isNative(m.getModifiers())) continue;
+                boolean adParam = false;
+                boolean suspend = false;
+                for (Class<?> pt : m.getParameterTypes()) {
+                    String pn = pt.getName();
+                    if (pn.endsWith("Continuation")) suspend = true;
+                    if (pn.equals("com.douban.ad.model.DoubanAd")
+                            || pn.equals("com.douban.ad.model.DoubanAds")
+                            || pn.equals("com.douban.ad.model.SplashBid")
+                            || pn.equals("com.douban.ad.model.PreloadAd")) {
+                        adParam = true;
+                    }
+                }
+                if (!adParam || suspend) continue;
+                boolean ok = ctx.hookBeforeExact(cn, m.getName(),
+                        m.getParameterTypes(),
+                        new RuleContext.BeforeBody() {
+                            @Override
+                            public void run(RuleContext.Param param) {
+                                param.setResult(null);
+                                ctx.log("豆瓣：拦下开屏展示 "
+                                        + m.getDeclaringClass().getSimpleName()
+                                        + "." + m.getName());
+                            }
+                        });
+                if (ok) total++;
+            }
+        }
+        if (total > 0) {
+            displayInstalled.set(true);
+            ctx.log("豆瓣：展示层已挂 " + total + " 个入口");
+        }
+    }
+
     // ------------------------------------------------------ 点原生跳过键
 
-    private int installSkipClick(final RuleContext ctx, String activityClass) {
+    private boolean installGlobalSkipClick(final RuleContext ctx) {
         try {
-            if (ctx.after(activityClass, "onResume",
+            return ctx.hookAllAfter(android.app.Activity.class, "onResume",
                     new RuleContext.AfterBody() {
                         @Override
                         public void run(RuleContext.Param param) {
                             try {
-                                scheduleSkipClick(ctx,
-                                        (Activity) param.thisObject);
+                                Activity a = (Activity) param.thisObject;
+                                String cn = a.getClass().getName();
+                                boolean splash = false;
+                                for (String s : SPLASH_ACTIVITIES) {
+                                    if (s.equals(cn)) splash = true;
+                                }
+                                if (!splash && cn.contains("Splash")) {
+                                    splash = true;
+                                }
+                                if (splash) scheduleSkipClick(ctx, a);
                             } catch (Throwable ignore) {
                             }
                         }
-                    })) return 1;
+                    });
         } catch (Throwable t) {
-            ctx.log("豆瓣：跳过键安装异常已吞 " + activityClass + " " + t);
+            ctx.log("豆瓣：跳过键全局挂载异常已吞 " + t);
+            return false;
         }
-        return 0;
     }
 
     private void scheduleSkipClick(final RuleContext ctx,
@@ -297,19 +375,30 @@ public class DoubanRule implements AppRule {
         }
     }
 
-    /** 找文本恰为「跳过」或「跳过+数字」的可见 TextView，限深度防环 */
+    /**
+     * 4.59 加固：遍历所有 View 类型，文本或 contentDescription
+     * 包含「跳过」（去空格后，如「跳过 4」）即候选；自身不可点
+     * 则向上找可点祖先（限 4 层），都不可点也返回自身试 performClick。
+     */
     private static View findSkipView(View view, int depth) {
-        if (view == null || depth > 12) return null;
+        if (view == null || depth > 16) return null;
         if (view.getVisibility() != View.VISIBLE) return null;
+        String text = null;
         if (view instanceof TextView) {
-            CharSequence text = ((TextView) view).getText();
-            if (text != null && isSkipText(text.toString().trim())) {
-                if (view.isClickable()) return view;
-                View parent = view.getParent() instanceof View
-                        ? (View) view.getParent() : null;
-                if (parent != null && parent.isClickable()) return parent;
-                return view;
+            CharSequence t = ((TextView) view).getText();
+            if (t != null) text = t.toString();
+        }
+        if (text == null && view.getContentDescription() != null) {
+            text = view.getContentDescription().toString();
+        }
+        if (text != null && text.replace(" ", "").contains("跳过")) {
+            View v = view;
+            for (int i = 0; i < 4 && v != null; i++) {
+                if (v.isClickable()) return v;
+                v = v.getParent() instanceof View
+                        ? (View) v.getParent() : null;
             }
+            return view;
         }
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
@@ -319,17 +408,5 @@ public class DoubanRule implements AppRule {
             }
         }
         return null;
-    }
-
-    private static boolean isSkipText(String s) {
-        if ("跳过".equals(s)) return true;
-        if (s.startsWith("跳过") && s.length() <= 6) {
-            for (int i = 2; i < s.length(); i++) {
-                char c = s.charAt(i);
-                if (!Character.isDigit(c) && c != 's' && c != 'S') return false;
-            }
-            return true;
-        }
-        return false;
     }
 }

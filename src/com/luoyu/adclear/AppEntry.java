@@ -55,7 +55,7 @@ public class AppEntry {
         if ("com.douban.frodo".equals(pkg)) {
             return "开屏广告 · AdDataManager 总闸已断（异步回无广告）\n"
                  + "第三方 SDK · 穿山甲/优量汇/京东联盟等加载拦截\n"
-                 + "缓存开屏 · 点原生跳过键兜底\n"
+                 + "缓存开屏 · 展示层拦截 + 点原生跳过键兜底\n"
                  + "跳过方式：走应用自身 noSplash 分支进主页";
         }
         if ("com.dragon.read".equals(pkg)) {
