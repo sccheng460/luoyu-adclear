@@ -40,6 +40,19 @@ import java.util.concurrent.atomic.AtomicInteger;
  * enableSeriesRerank 并把 shortVideoAdForceWatchTime 清零；
  * 广告视图 getForceTime 强制 0 解除倒计时锁滑（只解锁滑，
  * 不伪造奖励/金币到账，激励链 InspireTail 不碰）。
+ *
+ * 4.64（整体解包深挖，游戏试玩广告仍漏）：28 dex 全量清单
+ * （证据 intake ANALYSIS.md）确认短剧中插有多条 provider 链
+ * 并行——单列 m93/l、横版 o83/k、推荐流 e83/a、剧情触点
+ * ha3/l、TopView n83/c/d，素材含 playable 游戏试玩；只断
+ * A0 一道闸不够。故多层：①ExperimentUtil 六开关全关
+ * （A0 短剧/N 重排/q 多集流/z 推荐流/k 横版重排/z0 横版）；
+ * ②九份广告配置构造后+AdAbSettingsHelper 取用后通用关停
+ * （enable 前缀与 Enable 后缀置 false，强制观看/最短观看清零，间隔/
+ * 起始位拉满，免广权益字段不碰）；③插入层拦三 provider
+ * 插入入口；④渲染层广告视图构造后隐藏兜底；⑤锁滑
+ * getForceTime 全视图清零 + OneStopAdModel.forcedViewingTime
+ * 清零。激励/金币/播放器/免广权益查询仍不碰。
  */
 public class HongGuoRule implements AppRule {
 
@@ -67,7 +80,7 @@ public class HongGuoRule implements AppRule {
     public void apply(RuleContext ctx) throws Throwable {
         install(ctx);
         registerRetry(ctx);
-        ctx.log("红果免费短剧：信息流广告拦截已装（请求总闸A0=false + 配置关停 + 锁滑清零 + FeedDraw窄拦，不碰激励/金币）");
+        ctx.log("红果免费短剧：多层拦截已装（六开关全关 + 九配置关停 + 插入拦 + 渲染隐藏 + 锁滑清零 + FeedDraw窄拦，不碰激励/金币）");
     }
 
     private static void install(RuleContext ctx) {
@@ -97,30 +110,51 @@ public class HongGuoRule implements AppRule {
 
     private static final String[] CONFIG_CLASSES = {
             "com.dragon.read.base.ssconfig.model.ShortSeriesAdConfig",
+            "com.dragon.read.base.ssconfig.model.SeriesAdConfig",
+            "com.dragon.read.base.ssconfig.model.RecommendSeriesAdConfig",
+            "com.dragon.read.base.ssconfig.model.CommentSeriesAdConfig",
+            "com.dragon.read.base.ssconfig.model.VideoFeedAdConfig",
+            "com.dragon.read.base.ssconfig.model.StoryAdConfig",
+            "com.dragon.read.base.ssconfig.model.ShortSeriesLandscapeInsertAdConfig",
             "com.bytedance.tomato.onestop.config.model.ShortSeriesAdConfig",
+            "com.bytedance.tomato.onestop.config.model.SeriesAdConfig",
+            "com.bytedance.tomato.onestop.config.model.ShortSeriesLandscapeInsertAdConfig",
     };
     private static final String[] FORCE_TIME_VIEWS = {
             "com.dragon.read.ad.onestop.shortseries.ui.ShortSeriesAdOneStopView",
             "com.dragon.read.ad.onestop.shortseries.native.AbsNativeSeriesAdOneStopView",
             "com.dragon.read.ad.onestop.serieslandscape.ui.SeriesLandscapeAdOneStopView",
+            "com.dragon.read.ad.onestop.serieslandscape.ui.b",
     };
+    private static final String[] AD_VIEWS = {
+            "com.dragon.read.ad.onestop.shortseries.ui.ShortSeriesAdOneStopView",
+            "com.dragon.read.ad.onestop.shortseries.native.AbsNativeSeriesAdOneStopView",
+            "com.dragon.read.ad.onestop.serieslandscape.ui.SeriesLandscapeAdOneStopView",
+            "com.dragon.read.ad.onestop.serieslandscape.ui.b",
+            "com.dragon.read.ad.seriestopview.view.RecommendTopViewNativeView",
+    };
+    // ExperimentUtil 开关：A0 短剧中插 / N 重排 / q 多集流 /
+    // z 推荐流 / k 横版重排 / z0 横版插入（调用方全广告链实测）
+    private static final String[] GATES = {"A0", "N", "q", "z", "k", "z0"};
     private static final AtomicInteger configMutated = new AtomicInteger();
+    private static final AtomicInteger insertBlocked = new AtomicInteger();
+    private static final AtomicInteger viewHidden = new AtomicInteger();
 
     private static void installGateAndConfig(final RuleContext ctx) {
-        // 请求总闸：ExperimentUtil.A0() 读 shortVideoAdEnable，
-        // 调用方全是短剧广告请求/适配器，强制 false 断请求
-        try {
-            String key = "ExperimentUtil.A0@"
-                    + System.identityHashCode(ctx.classLoader);
-            if (!INSTALLED.contains(key) && ctx.forceReturn(
-                    "com.dragon.read.reader.ad.experiment.ExperimentUtil",
-                    "A0", Boolean.FALSE)) {
-                INSTALLED.add(key);
-                ctx.log("红果拦截已安装 ExperimentUtil.A0 -> false（断短剧广告请求）");
+        for (String gate : GATES) {
+            try {
+                String key = "ExperimentUtil." + gate + "@"
+                        + System.identityHashCode(ctx.classLoader);
+                if (!INSTALLED.contains(key) && ctx.forceReturn(
+                        "com.dragon.read.reader.ad.experiment.ExperimentUtil",
+                        gate, Boolean.FALSE)) {
+                    INSTALLED.add(key);
+                    ctx.log("红果开关已关 ExperimentUtil." + gate + " -> false");
+                }
+            } catch (Throwable ignore) {
             }
-        } catch (Throwable ignore) {
         }
-        // 配置关停 + 强制观看清零（构造后改字段，序列化走构造亦覆盖）
+        // 配置关停：构造后改字段（序列化走构造亦覆盖）
         for (final String cfg : CONFIG_CLASSES) {
             try {
                 String key = cfg + "#ctor@"
@@ -146,6 +180,118 @@ public class HongGuoRule implements AppRule {
             } catch (Throwable ignore) {
             }
         }
+        // 配置取用后关停：单例可能在 hook 前已构造/被反射填字段，
+        // AdAbSettingsHelper 取用时再改一遍（B 推荐/D 剧集/
+        // q 评论/getCommonAdConfig 内嵌短剧配置）
+        try {
+            Class<?> helper = ctx.findClassOrNull(
+                    "com.dragon.read.component.biz.impl.absettings.AdAbSettingsHelper");
+            if (helper != null) {
+                for (final String getter : new String[]{"B", "D", "q", "getCommonAdConfig"}) {
+                    String key = "AdAbSettingsHelper." + getter + "@"
+                            + System.identityHashCode(ctx.classLoader);
+                    if (INSTALLED.contains(key)) continue;
+                    if (ctx.hookAllAfter(helper, getter,
+                            new RuleContext.AfterBody() {
+                                @Override
+                                public void run(RuleContext.Param param) {
+                                    try {
+                                        Object cfg = param.getResult();
+                                        if (cfg == null) return;
+                                        int n = mutateConfig(cfg);
+                                        Object nested = getFieldObj(cfg, "shortSeriesAdConfig");
+                                        if (nested != null) n += mutateConfig(nested);
+                                        if (n > 0) {
+                                            ctx.log("红果配置取用后关停 " + getter
+                                                    + " 改字段 " + n);
+                                        }
+                                    } catch (Throwable ignore) {
+                                    }
+                                }
+                            })) {
+                        INSTALLED.add(key);
+                        ctx.log("红果拦截已安装 AdAbSettingsHelper." + getter + " 取用后关停");
+                    }
+                }
+            }
+        } catch (Throwable ignore) {
+        }
+        // 插入层：三 provider 插入入口拦下（单列/推荐流/剧情触点，
+        // 混淆类名与样本同版实测，类不在则跳过）
+        String[][] inserts = {
+                {"m93.l", "a0"},
+                {"e83.a", "b"},
+                {"ha3.l", "d"},
+        };
+        for (String[] ins : inserts) {
+            try {
+                String key = ins[0] + "#" + ins[1] + "@"
+                        + System.identityHashCode(ctx.classLoader);
+                if (INSTALLED.contains(key)) continue;
+                Class<?> clz = ctx.findClassOrNull(ins[0]);
+                if (clz == null) continue;
+                if (ctx.hookAllReplace(clz, ins[1], new RuleContext.Body() {
+                    @Override
+                    public Object run(RuleContext.Param param) {
+                        ctx.log("红果插入已拦 累计 "
+                                + insertBlocked.incrementAndGet());
+                        return null;
+                    }
+                })) {
+                    INSTALLED.add(key);
+                    ctx.log("红果拦截已安装 插入层 " + ins[0] + "." + ins[1]);
+                }
+            } catch (Throwable ignore) {
+            }
+        }
+        // 渲染层兜底：广告视图构造后隐藏（锁滑已清零可上滑离开）
+        for (final String view : AD_VIEWS) {
+            try {
+                String key = view + "#hide@"
+                        + System.identityHashCode(ctx.classLoader);
+                if (INSTALLED.contains(key)) continue;
+                Class<?> clz = ctx.findClassOrNull(view);
+                if (clz == null) continue;
+                if (ctx.hookAllConstructorsAfter(clz,
+                        new RuleContext.AfterBody() {
+                            @Override
+                            public void run(RuleContext.Param param) {
+                                try {
+                                    Object v = param.thisObject;
+                                    v.getClass().getMethod("setVisibility", int.class)
+                                            .invoke(v, 8); // View.GONE
+                                    ctx.log("红果广告视图已隐藏 " + view
+                                            + " 累计 " + viewHidden.incrementAndGet());
+                                } catch (Throwable ignore) {
+                                }
+                            }
+                        })) {
+                    INSTALLED.add(key);
+                    ctx.log("红果拦截已安装 渲染隐藏 " + view);
+                }
+            } catch (Throwable ignore) {
+            }
+        }
+        // OneStopAdModel 强制观看清零
+        try {
+            String model = "com.bytedance.tomato.onestop.base.model.OneStopAdModel";
+            String key = model + "#ctor@"
+                    + System.identityHashCode(ctx.classLoader);
+            if (!INSTALLED.contains(key)) {
+                Class<?> clz = ctx.findClassOrNull(model);
+                if (clz != null && ctx.hookAllConstructorsAfter(clz,
+                        new RuleContext.AfterBody() {
+                            @Override
+                            public void run(RuleContext.Param param) {
+                                setField(param.thisObject, "forcedViewingTime", 0);
+                            }
+                        })) {
+                    INSTALLED.add(key);
+                    ctx.log("红果拦截已安装 OneStopAdModel.forcedViewingTime -> 0");
+                }
+            }
+        } catch (Throwable ignore) {
+        }
         // 倒计时锁滑解除：广告视图 getForceTime 强制 0
         for (String view : FORCE_TIME_VIEWS) {
             try {
@@ -161,13 +307,64 @@ public class HongGuoRule implements AppRule {
         }
     }
 
+    private static Object getFieldObj(Object obj, String name) {
+        try {
+            for (Class<?> c = obj.getClass(); c != null; c = c.getSuperclass()) {
+                try {
+                    java.lang.reflect.Field f = c.getDeclaredField(name);
+                    f.setAccessible(true);
+                    return f.get(obj);
+                } catch (NoSuchFieldException ignore) {
+                }
+            }
+        } catch (Throwable ignore) {
+        }
+        return null;
+    }
+
+    /**
+     * 通用配置关停：enable 开关置 false（免广权益/豁免/隐藏类
+     * 字段不碰，免得把免广路径关掉）；强制/最短观看清零；
+     * 广告间隔与起始位拉满；豁免/新用户保护时长拉满。
+     */
     private static int mutateConfig(Object cfg) {
         if (cfg == null) return 0;
         int n = 0;
-        n += setField(cfg, "shortVideoAdEnable", Boolean.FALSE);
-        n += setField(cfg, "enableSeriesRerank", Boolean.FALSE);
-        n += setField(cfg, "shortVideoAdForceWatchTime", 0);
-        n += setField(cfg, "shortVideoForceWatchAdGap", 0);
+        try {
+            for (Class<?> c = cfg.getClass(); c != null
+                    && c != Object.class; c = c.getSuperclass()) {
+                for (java.lang.reflect.Field f : c.getDeclaredFields()) {
+                    try {
+                        if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
+                        String name = f.getName();
+                        String low = name.toLowerCase();
+                        Class<?> t = f.getType();
+                        if (t == boolean.class) {
+                            if (!(low.startsWith("enable") || low.endsWith("enable")
+                                    || low.endsWith("switch"))) continue;
+                            if (low.contains("noad") || low.contains("privilege")
+                                    || low.contains("exempt") || low.contains("hide")
+                                    || low.contains("shield") || low.contains("security")) continue;
+                            n += setField(cfg, name, Boolean.FALSE);
+                        } else if (t == int.class || t == long.class) {
+                            Object zero = t == int.class ? (Object) 0 : (Object) 0L;
+                            Object big = t == int.class ? (Object) 99999 : (Object) 99999L;
+                            if (low.contains("forcewatch") || low.contains("forcetime")
+                                    || low.contains("minwatch")) {
+                                n += setField(cfg, name, zero);
+                            } else if (low.contains("adgap") || low.contains("itemgap")
+                                    || low.contains("startpos")
+                                    || low.contains("exemptadtime")
+                                    || low.contains("newuserprotect")) {
+                                n += setField(cfg, name, big);
+                            }
+                        }
+                    } catch (Throwable ignore) {
+                    }
+                }
+            }
+        } catch (Throwable ignore) {
+        }
         return n;
     }
 
