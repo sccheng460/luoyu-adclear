@@ -1,78 +1,81 @@
 package com.luoyu.adclear.rules;
 
+import android.app.Activity;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
+
 import com.luoyu.adclear.AppRule;
 import com.luoyu.adclear.RuleContext;
 
-
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.Collections;
 import java.util.Map;
+import java.util.WeakHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * 豆瓣 com.douban.frodo —— 去广告（4.17 重写）
+ * 豆瓣 com.douban.frodo —— 去开屏广告（4.58 重新接入）
  *
- * 逆向自 7.137.0（versionCode 366，classes*.dex 共 20 个）
+ * 用户 7.137.0 开屏广告（每日福利，跳过4）。样本 7.139.0
+ * （versionCode 368，应用宝 CDN，MD5 与下载页一致）实测：
+ * 网易易盾加固（Application=com.netease.nis.wrapper.MyApplication，
+ * SplashActivity/SplashAdFragment 类体抽取、运行期解密），20 个 dex。
  *
- * ═══════ 4.16 为什么无效 ═══════
+ * 旧规则（4.17 写、一直未注册）为什么不能直接启用：
+ * ① 聚合门面 f33.q 与开屏控制 kua.f/c 是混淆名，7.139.0 已
+ *    重映射：f33 只剩 Map 字段 + a/b(String)，kua 变成
+ *    SlideMenuView 的 Runnable，旧钩子全落空、还可能误伤。
+ * ② 第三方 SDK 只列了穿山甲/优量汇/华为，漏了京东联盟
+ *    （com.jd.ad.sdk 在包，JADSplash/JADNative 均有定义）。
  *
- * 旧规则钩 f33.s(Map, DoubanSplashBidListener)。
- * 全包 20 个 dex 反汇编后统计调用点：Lf33;->s( 出现 0 次。
- * 它是竞价旁路的备用入口，正常启动路径根本不经过 → hook 永远不触发。
- * 另外旧规则用 finish() 强跳开屏页，会踩豆瓣开屏的 Fragment 状态机。
+ * 现行链（静态确认）：开屏请求最终汇到未混淆的
+ * com.douban.ad.AdDataManager 两个入口（类名/监听器接口名稳定）：
+ *   H(Map, DoubanRequestAdListener, List)  广告请求提交
+ *   W(Map, DoubanSplashBidListener)        开屏竞价
+ * 明文 dex 内 H/W 调用点仅 classes7 内部 2 处，外部调用方在
+ * 易盾抽取的 SplashAdFragment 等类里——正说明打总闸比追调用方稳。
+ * 监听器接口实测：DoubanSplashBidListener.j()（无广告）/
+ * d(SplashBid)；DoubanRequestAdListener.a(DoubanAds,int,int) /
+ * q(DoubanAds,int) / f(long,DoubanAds)。
  *
- * ═══════ 真实链路（静态确认） ═══════
- *
- *   SplashActivity(类体被易盾抽取) 
- *     → SplashAdFragment (抽取)
- *       → SplashBaseRequestor (抽取)
- *         → fua.request()                     ← 明文，开屏请求发起
- *             → f33.q(Map, Listener, Duration)  ← 明文，广告聚合入口
- *                 → AdDataManager.H(Map, Listener, List)  ← 明文，真正提交任务
- *         → xv.j() 另一条：信息流请求也走 f33.q
- *     → kua / dua（明文，开屏展示与跳过控制）
- *     → SplashAdShowUtils.C/D/n（抽取，回调宿主）
- *
- * 网易易盾是「抽代码」式加固：libnesec.so 存在，业务类体不在 dex 里，
- * 运行期才解密。所以规则只挂两类点：
- *   A. 明文层的广告提交入口（f33.q / AdDataManager.H / W）
- *   B. 运行期按类名匹配（SplashActivity / SplashAdFragment / SplashAdShowUtils）
- * 不碰 Activity.onCreate 基类——4.16 的闪退就是那么来的。
- *
- * ═══════ 设计原则 ═══════
- *
- * 1. 只断请求，不 finish 页面。开屏没广告时应用自己走 noSplash 分支进主页
- *    （SplashActivity 日志里就有 "onCreate  noSplash ====== show main"）。
- * 2. 回调必须按原接口补齐，否则 SplashAdFragment 等不到回调，超时后才跳。
- * 3. 不做整体禁用 AdDataManager——信息流广告（FeedAdFetcher 等）与开屏共用它。
+ * 4.58 策略（丰巢闪退教训：保启动第一）：
+ * ① 总闸：AdDataManager 中 void、参数含 Map + 上述监听器接口
+ *    的方法按签名特征定位（不写死 H/W 方法名），拦下后主线程
+ *    异步回调无广告（j() / a(null,0,0)，失败退 q(null,0)），
+ *    走应用自身 noSplash 分支；不 finish 页面、不直跳主页、
+ *    不碰 Fragment 展示层。
+ * ② 下游 SdkAdBlocker 第二层：穿山甲/优量汇/京东联盟/华为等
+ *    加载入口，防聚合外直调与缓存物料竞价漏网。
+ * ③ 点原生「跳过」键兜底：SplashActivity/SplashActivityHot
+ *    onResume 后延时找「跳过/跳过N」TextView performClick，
+ *    每 Activity 一次，全 try/catch；缓存开屏直显时也能跳过。
+ * 不拦任何 SDK/广告初始化，不碰书影音/小组/支付业务。
+ * 易盾壳时序：总闸未挂上时 Application/Activity onCreate 前重试。
  */
 public class DoubanRule implements AppRule {
 
     public static final String PKG = "com.douban.frodo";
 
-    /** 广告聚合门面（明文，R8 重命名后短类名） */
-    private static final String AD_FACADE = "f33";
-    /** 广告数据管理器（明文，未混淆） */
     private static final String AD_DATA_MANAGER = "com.douban.ad.AdDataManager";
-    /** 开屏请求器（明文） */
-    private static final String SPLASH_REQUESTOR = "fua";
-    /** 开屏展示/跳过控制（明文） */
-    private static final String SPLASH_CTRL = "kua";
+    private static final String BID_LISTENER =
+            "com.douban.ad.DoubanSplashBidListener";
+    private static final String REQUEST_LISTENER =
+            "com.douban.ad.DoubanRequestAdListener";
+    private static final String[] SPLASH_ACTIVITIES = {
+            "com.douban.frodo.activity.SplashActivity",
+            "com.douban.frodo.splash.SplashActivityHot"};
 
-    /** 运行期才存在的类（易盾抽取） */
-    private static final String SPLASH_ACTIVITY = "com.douban.frodo.activity.SplashActivity";
-    private static final String SPLASH_HOT = "com.douban.frodo.splash.SplashActivityHot";
-    private static final String SPLASH_FRAGMENT = "com.douban.frodo.splash.SplashAdFragment";
-    private static final String SPLASH_SHOW_UTILS = "com.douban.frodo.splash.SplashAdShowUtils";
+    private static final long[] SKIP_CLICK_STAGES = {800L, 2000L, 3500L};
 
-    /** 开屏竞价监听：无广告时回调 j() */
-    private static final String SPLASH_BID_LISTENER = "com.douban.ad.DoubanSplashBidListener";
-    /** 广告请求监听：a(DoubanAds, int, int) / q(DoubanAds, int) / f(long, DoubanAds) */
-    private static final String REQUEST_LISTENER = "com.douban.ad.DoubanRequestAdListener";
-
-    /** 穿山甲 / 优量汇 / 华为 的加载入口（第三方 SDK，公开类名，稳定） */
-    private static final String TT_AD_NATIVE = "com.bytedance.sdk.openadsdk.TTAdNative";
-    private static final String GDT_SPLASH = "com.qq.e.ads.splash.SplashAD";
-    private static final String GDT_NATIVE = "com.qq.e.ads.nativ.NativeUnifiedAD";
-    private static final String HW_INTERSTITIAL = "com.huawei.hms.ads.InterstitialAd";
+    private final AtomicBoolean gateInstalled = new AtomicBoolean(false);
+    private final AtomicInteger gateRetries = new AtomicInteger();
+    private final java.util.Map<Activity, Boolean> skipClicked =
+            Collections.synchronizedMap(new WeakHashMap<Activity, Boolean>());
 
     @Override
     public String packageName() {
@@ -85,195 +88,247 @@ public class DoubanRule implements AppRule {
     }
 
     @Override
-    public void apply(RuleContext ctx) throws Throwable {
-        int hits = 0;
-
-        hits += hookSplashAggregator(ctx);     // f33.q —— 开屏聚合入口
-        hits += hookBidEntry(ctx);             // AdDataManager.W —— 竞价旁路
-        hits += hookSplashStatus(ctx);         // kua.f / kua.g 等展示控制兜底
-        hits += hookThirdPartyLoaders(ctx);    // 穿山甲 / 优量汇 / 华为
-
-        ctx.log("豆瓣：去广告挂载 " + hits + " 处（明文层）+ 运行期类名兜底");
-    }
-
-    // ================================================================ 明文层
-
-    /**
-     * f33.q(Map, DoubanRequestAdListener, OnRequesAdDurationListener)
-     *
-     * 唯一的开屏广告聚合入口（fua.request 与 xv.j 都走这里）。
-     * 替换为「立刻回调无广告」，让开屏页走自己的 noSplash 分支。
-     *
-     * 注意：必须保留 listener 的原接口调用，不能只返回 null 了事，
-     * 否则 SplashAdFragment 拿不到结果，要等 splashAdFetchTimeout 超时才跳。
-     */
-    private int hookSplashAggregator(final RuleContext ctx) {
-        Class<?> clz = ctx.findClassOrNull(AD_FACADE);
-        if (clz == null) {
-            ctx.log("豆瓣：未找到 " + AD_FACADE + "，跳过聚合层");
-            return 0;
-        }
-        int n = 0;
-        for (Method m : clz.getDeclaredMethods()) {
-            if (!"q".equals(m.getName()) || m.getParameterTypes().length != 3) {
-                continue;
-            }
-            Class<?>[] ps = m.getParameterTypes();
-            if (!Map.class.isAssignableFrom(ps[0])) {
-                continue;
-            }
-            ctx.hookMethod(m, new RuleContext.Body() {
-                @Override
-                public Object run(RuleContext.Param param) {
-                    ctx.log("豆瓣：拦下开屏广告请求 f33.q");
-                    notifyNoAd(ctx, param.args);
-                    return null;
-                }
-            });
-            n++;
-        }
-        return n;
-    }
-
-    /** AdDataManager.W(Map, DoubanSplashBidListener) —— 竞价旁路，补一刀 */
-    private int hookBidEntry(final RuleContext ctx) {
-        Class<?> clz = ctx.findClassOrNull(AD_DATA_MANAGER);
-        if (clz == null) {
-            return 0;
-        }
-        int n = 0;
-        for (Method m : clz.getDeclaredMethods()) {
-            if (!"W".equals(m.getName()) || m.getParameterTypes().length != 2) {
-                continue;
-            }
-            if (!Map.class.isAssignableFrom(m.getParameterTypes()[0])) {
-                continue;
-            }
-            ctx.hookMethod(m, new RuleContext.Body() {
-                @Override
-                public Object run(RuleContext.Param param) {
-                    ctx.log("豆瓣：拦下开屏竞价 AdDataManager.W");
-                    notifyNoAd(ctx, param.args);
-                    return null;
-                }
-            });
-            n++;
-        }
-        return n;
-    }
-
-    /** 开屏控制类 kua 的展示/展示判定，兜底拦住漏网的广告 */
-    private int hookSplashStatus(final RuleContext ctx) {
-        Class<?> clz = ctx.findClassOrNull(SPLASH_CTRL);
-        if (clz == null) {
-            return 0;
-        }
-        int n = 0;
-        // f()Z：当前是否有广告可展示
+    public void apply(final RuleContext ctx) {
         try {
-            ctx.hookAllReplace(clz, "f", new RuleContext.Body() {
-                @Override
-                public Object run(RuleContext.Param param) {
-                    return Boolean.FALSE;
-                }
-            });
-            n++;
-        } catch (Throwable ignore) {
+            SdkAdBlocker.apply(ctx);
+        } catch (Throwable t) {
+            ctx.log("豆瓣：SDK 层挂载异常已吞 " + t);
         }
-        // c()DoubanAd：取当前广告对象
+        installGate(ctx);
+        registerGateRetry(ctx);
+        int skip = 0;
+        for (String act : SPLASH_ACTIVITIES) {
+            skip += installSkipClick(ctx, act);
+        }
+        ctx.log("豆瓣：总闸" + (gateInstalled.get() ? "已挂" : "待重试")
+                + " + SDK 层拦截（穿山甲/优量汇/京东联盟等）"
+                + " + 跳过键兜底 " + skip + "/" + SPLASH_ACTIVITIES.length);
+    }
+
+    // ---------------------------------------------------------- 聚合总闸
+
+    /**
+     * 按签名特征定位 AdDataManager 请求入口：
+     * void 返回、参数含 Map、且含开屏竞价/广告请求监听器接口。
+     * 7.139.0 实测命中 H(Map,DoubanRequestAdListener,List) 与
+     * W(Map,DoubanSplashBidListener) 两处，全类无其它同特征方法。
+     */
+    private void installGate(final RuleContext ctx) {
+        if (gateInstalled.get()) return;
+        Class<?> clz;
         try {
-            ctx.hookAllReplace(clz, "c", new RuleContext.Body() {
-                @Override
-                public Object run(RuleContext.Param param) {
-                    return null;
-                }
-            });
-            n++;
-        } catch (Throwable ignore) {
-        }
-        return n;
-    }
-
-    // ================================================================ 第三方 SDK
-
-    /**
-     * 第三方广告 SDK 的加载入口。豆瓣接了穿山甲、优量汇、华为，共 1000+ 个类。
-     * 这层与加固无关（SDK 类名公开），作为聚合层漏网时的最后一道。
-     */
-    private int hookThirdPartyLoaders(final RuleContext ctx) {
-        int n = 0;
-        for (String name : new String[]{
-                "loadSplashAd", "loadFeedAd", "loadNativeAd", "loadExpressFeedAd",
-                "loadDrawFeedAd", "loadExpressDrawFeedAd", "loadFullScreenVideoAd",
-                "loadRewardVideoAd", "loadInteractionExpressAd", "loadStream",
-                "loadNativeExpressAd", "loadBannerExpressAd"}) {
-            if (ctx.block(TT_AD_NATIVE, name)) {
-                n++;
-            }
-        }
-        if (ctx.block(GDT_SPLASH, "fetchAdOnly")) n++;
-        if (ctx.block(GDT_SPLASH, "fetchFullScreenAdOnly")) n++;
-        if (ctx.block(GDT_NATIVE, "loadData")) n++;
-        if (ctx.block(HW_INTERSTITIAL, "loadAd")) n++;
-        return n;
-    }
-
-    // ================================================================ 回调补齐
-
-    /**
-     * 对参数里的广告监听器逐个回调「无广告」。
-     *
-     * DoubanSplashBidListener : j()
-     * DoubanRequestAdListener : a(DoubanAds=null, int, int)
-     *
-     * 用参数类型匹配而不是硬编码强转，加固/版本变化时不会 ClassCastException。
-     */
-    private void notifyNoAd(RuleContext ctx, Object[] args) {
-        if (args == null || args.length == 0) {
+            clz = ctx.findClassOrNull(AD_DATA_MANAGER);
+        } catch (Throwable t) {
             return;
         }
-        for (Object arg : args) {
-            if (arg == null) {
-                continue;
-            }
-            if (isInstance(arg, SPLASH_BID_LISTENER)) {
-                try {
-                    ctx.call(arg, "j");
-                    ctx.log("豆瓣：竞价 listener.j() → 无广告");
-                } catch (Throwable t) {
-                    ctx.log("豆瓣：竞价回调失败 " + t);
-                }
-                continue;
-            }
-            if (isInstance(arg, REQUEST_LISTENER)) {
-                try {
-                    ctx.call(arg, "a", new Object[]{null, 0, 0});
-                    ctx.log("豆瓣：请求 listener.a(null,0,0) → 无广告");
-                } catch (Throwable t) {
-                    // 部分实现只回 q(DoubanAds,int)，补一条
-                    try {
-                        ctx.call(arg, "q", new Object[]{null, 0});
-                        ctx.log("豆瓣：请求 listener.q(null,0) → 无广告");
-                    } catch (Throwable t2) {
-                        ctx.log("豆瓣：请求回调失败 " + t);
-                    }
+        if (clz == null) return;
+        int n = 0;
+        Method[] methods;
+        try {
+            methods = clz.getDeclaredMethods();
+        } catch (Throwable t) {
+            ctx.log("豆瓣：枚举 AdDataManager 方法失败已跳过 " + t);
+            return;
+        }
+        for (final Method m : methods) {
+            if (m.getReturnType() != void.class) continue;
+            if (Modifier.isAbstract(m.getModifiers())
+                    || Modifier.isNative(m.getModifiers())) continue;
+            Class<?>[] pt = m.getParameterTypes();
+            boolean hasMap = false;
+            boolean hasListener = false;
+            for (Class<?> p : pt) {
+                if (Map.class.isAssignableFrom(p)) hasMap = true;
+                String pn = p.getName();
+                if (BID_LISTENER.equals(pn) || REQUEST_LISTENER.equals(pn)) {
+                    hasListener = true;
                 }
             }
+            if (!hasMap || !hasListener) continue;
+            boolean ok = ctx.hookBeforeExact(AD_DATA_MANAGER, m.getName(), pt,
+                    new RuleContext.BeforeBody() {
+                        @Override
+                        public void run(RuleContext.Param param) {
+                            param.setResult(null);
+                            ctx.log("豆瓣：拦下广告请求 AdDataManager."
+                                    + m.getName());
+                            notifyNoAdAsync(ctx, param.args);
+                        }
+                    });
+            if (ok) {
+                n++;
+                ctx.log("豆瓣：总闸已挂 AdDataManager." + m.getName());
+            }
+        }
+        if (n > 0) gateInstalled.set(true);
+    }
+
+    /** 易盾壳解密后类才可见时，在 Application/Activity onCreate 前重试 */
+    private void registerGateRetry(final RuleContext ctx) {
+        if (gateInstalled.get()) return;
+        RuleContext.BeforeBody retry = new RuleContext.BeforeBody() {
+            @Override
+            public void run(RuleContext.Param param) {
+                if (gateInstalled.get()) return;
+                if (gateRetries.incrementAndGet() > 30) return;
+                Object self = param.thisObject;
+                ClassLoader loader = self != null
+                        ? self.getClass().getClassLoader() : ctx.classLoader;
+                installGate(loader != null
+                        ? ctx.withClassLoader(loader) : ctx);
+            }
+        };
+        try {
+            ctx.hookAllBefore(android.app.Application.class, "onCreate", retry);
+            ctx.hookAllBefore(android.app.Activity.class, "onCreate", retry);
+        } catch (Throwable t) {
+            ctx.log("豆瓣：总闸重试挂载失败 " + t);
         }
     }
 
-    private boolean isInstance(Object o, String className) {
-        Class<?> c = o.getClass();
-        while (c != null) {
-            if (className.equals(c.getName())) {
-                return true;
-            }
-            for (Class<?> itf : c.getInterfaces()) {
-                if (className.equals(itf.getName())) {
+    /**
+     * 主线程异步回调无广告，避免加载调用未返回时同步重入。
+     * 竞价监听 j()；请求监听 a(null,0,0)，失败退 q(null,0)。
+     */
+    private void notifyNoAdAsync(final RuleContext ctx, Object[] args) {
+        if (args == null) return;
+        for (final Object arg : args) {
+            if (arg == null) continue;
+            final boolean bid = isInstance(arg, BID_LISTENER);
+            final boolean req = !bid && isInstance(arg, REQUEST_LISTENER);
+            if (!bid && !req) continue;
+            new Handler(Looper.getMainLooper()).post(new Runnable() {
+                @Override
+                public void run() {
+                    boolean ok;
+                    if (bid) {
+                        ok = invoke(arg, "j");
+                        ctx.log("豆瓣：竞价 listener.j() 无广告回调"
+                                + (ok ? "已触发" : "未触发"));
+                    } else {
+                        ok = invoke(arg, "a", null, 0, 0);
+                        if (!ok) ok = invoke(arg, "q", null, 0);
+                        ctx.log("豆瓣：请求 listener 无广告回调"
+                                + (ok ? "已触发" : "未触发"));
+                    }
+                }
+            });
+        }
+    }
+
+    private static boolean invoke(Object target, String name, Object... args) {
+        for (Class<?> c = target.getClass(); c != null; c = c.getSuperclass()) {
+            for (Method m : c.getDeclaredMethods()) {
+                if (!name.equals(m.getName())) continue;
+                if (m.getParameterTypes().length != args.length) continue;
+                try {
+                    m.setAccessible(true);
+                    m.invoke(target, args);
                     return true;
+                } catch (Throwable t) {
+                    return false;
                 }
             }
-            c = c.getSuperclass();
+        }
+        return false;
+    }
+
+    private static boolean isInstance(Object o, String className) {
+        for (Class<?> c = o.getClass(); c != null; c = c.getSuperclass()) {
+            if (className.equals(c.getName())) return true;
+            for (Class<?> itf : c.getInterfaces()) {
+                if (className.equals(itf.getName())) return true;
+                for (Class<?> parent : itf.getInterfaces()) {
+                    if (className.equals(parent.getName())) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    // ------------------------------------------------------ 点原生跳过键
+
+    private int installSkipClick(final RuleContext ctx, String activityClass) {
+        try {
+            if (ctx.after(activityClass, "onResume",
+                    new RuleContext.AfterBody() {
+                        @Override
+                        public void run(RuleContext.Param param) {
+                            try {
+                                scheduleSkipClick(ctx,
+                                        (Activity) param.thisObject);
+                            } catch (Throwable ignore) {
+                            }
+                        }
+                    })) return 1;
+        } catch (Throwable t) {
+            ctx.log("豆瓣：跳过键安装异常已吞 " + activityClass + " " + t);
+        }
+        return 0;
+    }
+
+    private void scheduleSkipClick(final RuleContext ctx,
+                                   final Activity activity) {
+        for (final long delay : SKIP_CLICK_STAGES) {
+            new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        if (Boolean.TRUE.equals(skipClicked.get(activity))) {
+                            return;
+                        }
+                        if (activity.isFinishing() || activity.isDestroyed()) {
+                            return;
+                        }
+                        View root = activity.getWindow() != null
+                                ? activity.getWindow().getDecorView() : null;
+                        if (root == null) return;
+                        View skip = findSkipView(root, 0);
+                        if (skip == null) return;
+                        skipClicked.put(activity, Boolean.TRUE);
+                        boolean clicked = skip.performClick();
+                        ctx.log("豆瓣：已点原生跳过键(" + delay
+                                + "ms) clicked=" + clicked);
+                    } catch (Throwable t) {
+                        ctx.log("豆瓣：点跳过键异常已吞 " + t);
+                    }
+                }
+            }, delay);
+        }
+    }
+
+    /** 找文本恰为「跳过」或「跳过+数字」的可见 TextView，限深度防环 */
+    private static View findSkipView(View view, int depth) {
+        if (view == null || depth > 12) return null;
+        if (view.getVisibility() != View.VISIBLE) return null;
+        if (view instanceof TextView) {
+            CharSequence text = ((TextView) view).getText();
+            if (text != null && isSkipText(text.toString().trim())) {
+                if (view.isClickable()) return view;
+                View parent = view.getParent() instanceof View
+                        ? (View) view.getParent() : null;
+                if (parent != null && parent.isClickable()) return parent;
+                return view;
+            }
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View found = findSkipView(group.getChildAt(i), depth + 1);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static boolean isSkipText(String s) {
+        if ("跳过".equals(s)) return true;
+        if (s.startsWith("跳过") && s.length() <= 6) {
+            for (int i = 2; i < s.length(); i++) {
+                char c = s.charAt(i);
+                if (!Character.isDigit(c) && c != 's' && c != 'S') return false;
+            }
+            return true;
         }
         return false;
     }

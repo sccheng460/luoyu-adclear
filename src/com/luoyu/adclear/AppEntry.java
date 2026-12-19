@@ -53,10 +53,9 @@ public class AppEntry {
                  + "不碰启动链与订票支付业务";
         }
         if ("com.douban.frodo".equals(pkg)) {
-            return "开屏广告 · f33.q 聚合入口已断（立即回无广告）\n"
-                 + "开屏竞价 · AdDataManager.W 竞价旁路\n"
-                 + "开屏控制 · kua.f/c 兜底不展示\n"
-                 + "第三方 SDK · 穿山甲/优量汇/华为加载拦截\n"
+            return "开屏广告 · AdDataManager 总闸已断（异步回无广告）\n"
+                 + "第三方 SDK · 穿山甲/优量汇/京东联盟等加载拦截\n"
+                 + "缓存开屏 · 点原生跳过键兜底\n"
                  + "跳过方式：走应用自身 noSplash 分支进主页";
         }
         if ("com.dragon.read".equals(pkg)) {

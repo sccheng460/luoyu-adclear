@@ -29,7 +29,7 @@ public final class RuleRegistry {
         // RULES.add(new DongQiuDiRule()); // 懂球帝已停用（4.51 真机仍闪退，爱加密反注入，撤规则保可用，源码保留不注册）
         // RULES.add(new ZhongGuoYiDongRule()); // 中国移动已停用（2026-12-13 反注入进程自杀闪退，用户放弃，源码保留不注册）
         // RULES.add(new Mu3icRule());   // com.robb3n.mu3ic    Mu3ic
-        // RULES.add(new DoubanRule());  // com.douban.frodo    豆瓣
+        RULES.add(new DoubanRule());      // com.douban.frodo 豆瓣（易盾加固，AdDataManager 总闸签名拦截+SDK 层+跳过键兜底）
 
         // ===== 待接入示例（复制 LeiSuRule 改包名与方法名后打开）=====
         // RULES.add(new XhsRule());
