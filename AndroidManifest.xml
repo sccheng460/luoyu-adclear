@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.luoyu.adclear"
-    android:versionCode="73"
-    android:versionName="4.61">
+    android:versionCode="74"
+    android:versionName="4.62">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="33" />
 
@@ -29,6 +29,7 @@
         <package android:name="com.dongqiudi.news" />
         <package android:name="com.sina.weibo" />
         <package android:name="com.douban.frodo" />
+        <package android:name="com.phoenix.read" />
     </queries>
 
     <application

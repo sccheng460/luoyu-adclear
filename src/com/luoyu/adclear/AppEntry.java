@@ -58,6 +58,11 @@ public class AppEntry {
                  + "缓存开屏 · 确切开屏页点原生跳过键（只点一次）\n"
                  + "跳过方式：走应用自身 noSplash 分支进主页";
         }
+        if ("com.phoenix.read".equals(pkg)) {
+            return "短剧信息流穿插广告 · FeedDrawAdManager 已断\n"
+                 + "getAd 强制无广告，物料不入队\n"
+                 + "只拦信息流广告，不碰激励/金币/播放器";
+        }
         if ("com.dragon.read".equals(pkg)) {
             return "阅读页底部横幅+正文内嵌卡+整页广告 · 请求/插入入口已断\n"
                  + "展示决策 checkCanShowBanner 强制不可展示\n"
