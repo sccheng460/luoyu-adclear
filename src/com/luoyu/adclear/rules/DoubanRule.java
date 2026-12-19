@@ -71,10 +71,15 @@ public class DoubanRule implements AppRule {
             "com.douban.frodo.splash.SplashActivityHot"};
 
     private static final long[] SKIP_CLICK_STAGES =
-            {300L, 800L, 1500L, 2500L, 4000L};
+            {200L, 500L, 1000L, 1800L, 3000L};
+    /** 兜底 finish 时机：原生无广告/跳过/倒计时都该已退出仍卡住才动手 */
+    private static final long FINISH_FALLBACK_MS = 6000L;
+    // 4.60 收窄：只拦 ShowUtils 展示入口。4.59 把
+    // SplashAdNewRequestor.Q/R 一并拦下后没广告但卡开屏——
+    // Requestor 的广告实体参数方法疑似无广告/关闭回调处理，
+    // 拦下等于掐掉开屏退出路径。Requestor 不再拦。
     private static final String[] DISPLAY_CLASSES = {
-            "com.douban.frodo.splash.SplashAdShowUtils",
-            "com.douban.frodo.splash.requester.SplashAdNewRequestor"};
+            "com.douban.frodo.splash.SplashAdShowUtils"};
 
     private final AtomicBoolean gateInstalled = new AtomicBoolean(false);
     private final AtomicBoolean displayInstalled = new AtomicBoolean(false);
@@ -334,7 +339,10 @@ public class DoubanRule implements AppRule {
                                 if (!splash && cn.contains("Splash")) {
                                     splash = true;
                                 }
-                                if (splash) scheduleSkipClick(ctx, a);
+                                if (splash) {
+                                    scheduleSkipClick(ctx, a);
+                                    scheduleFinishFallback(ctx, a);
+                                }
                             } catch (Throwable ignore) {
                             }
                         }
@@ -352,9 +360,6 @@ public class DoubanRule implements AppRule {
                 @Override
                 public void run() {
                     try {
-                        if (Boolean.TRUE.equals(skipClicked.get(activity))) {
-                            return;
-                        }
                         if (activity.isFinishing() || activity.isDestroyed()) {
                             return;
                         }
@@ -363,6 +368,8 @@ public class DoubanRule implements AppRule {
                         if (root == null) return;
                         View skip = findSkipView(root, 0);
                         if (skip == null) return;
+                        // 4.60: 不再只点一次——点完仍停在开屏页说明
+                        // 点击被忽略，后续档位允许重点（每档至多一次）
                         skipClicked.put(activity, Boolean.TRUE);
                         boolean clicked = skip.performClick();
                         ctx.log("豆瓣：已点原生跳过键(" + delay
@@ -373,6 +380,41 @@ public class DoubanRule implements AppRule {
                 }
             }, delay);
         }
+    }
+
+    /**
+     * 4.60 安全退出兜底：开屏页 resumed 后 6 秒仍未退出
+     * （无广告回调/跳过键/倒计时全失效）才 finish 开屏
+     * Activity 本身。只认两个确切开屏类名，不含糊匹配；
+     * 不直跳主页、不动任务栈（丰巢教训）；paused/失焦不
+     * finish（雷速教训）；全 try/catch，保启动第一。
+     */
+    private void scheduleFinishFallback(final RuleContext ctx,
+                                        final Activity activity) {
+        new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    String cn = activity.getClass().getName();
+                    boolean exact = false;
+                    for (String s : SPLASH_ACTIVITIES) {
+                        if (s.equals(cn)) exact = true;
+                    }
+                    if (!exact) return;
+                    if (activity.isFinishing() || activity.isDestroyed()) {
+                        return;
+                    }
+                    if (!activity.hasWindowFocus()) return;
+                    ctx.log("豆瓣：开屏卡住兜底 finish " + cn
+                            + "（跳过键点过="
+                            + Boolean.TRUE.equals(skipClicked.get(activity))
+                            + "）");
+                    activity.finish();
+                } catch (Throwable t) {
+                    ctx.log("豆瓣：兜底 finish 异常已吞 " + t);
+                }
+            }
+        }, FINISH_FALLBACK_MS);
     }
 
     /**
