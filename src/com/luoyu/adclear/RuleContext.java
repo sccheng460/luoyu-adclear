@@ -194,6 +194,28 @@ public class RuleContext {
         return any;
     }
 
+    /** 全部构造函数的 after（配置对象构造后改字段用） */
+    public boolean hookAllConstructorsAfter(Class<?> clz, final AfterBody body) {
+        if (clz == null || clz.isInterface()) return false;
+        boolean any = false;
+        for (java.lang.reflect.Constructor<?> c : clz.getDeclaredConstructors()) {
+            if (hookExecutable(c, new Interceptor() {
+                @Override
+                public Object intercept(Param param, XposedInterface.Chain chain) throws Throwable {
+                    Object result = chain.proceed(param.args);
+                    param.result = result;
+                    try {
+                        body.run(param);
+                    } catch (Throwable t) {
+                        log("ctor after body error: " + t);
+                    }
+                    return param.result;
+                }
+            })) any = true;
+        }
+        return any;
+    }
+
     /** 全部同名重载的 before（可改 args，可 setResult 跳过原方法） */
     public boolean hookAllBefore(Class<?> clz, String methodName, final BeforeBody body) {
         if (clz == null || clz.isInterface()) return false;

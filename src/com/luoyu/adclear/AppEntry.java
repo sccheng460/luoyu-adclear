@@ -59,8 +59,8 @@ public class AppEntry {
                  + "跳过方式：走应用自身 noSplash 分支进主页";
         }
         if ("com.phoenix.read".equals(pkg)) {
-            return "短剧信息流穿插广告 · FeedDrawAdManager 已断\n"
-                 + "getAd 强制无广告，物料不入队\n"
+            return "短剧信息流穿插广告 · OneStop 请求总闸已断\n"
+                 + "配置关停 + 倒计时锁滑清零，可直接上滑\n"
                  + "只拦信息流广告，不碰激励/金币/播放器";
         }
         if ("com.dragon.read".equals(pkg)) {
