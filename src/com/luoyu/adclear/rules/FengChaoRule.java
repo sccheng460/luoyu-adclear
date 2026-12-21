@@ -18,7 +18,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * 丰巢管家 com.fcbox.hivebox —— 去开屏广告（4.57 保守修复）
+ * 丰巢管家 com.fcbox.hivebox —— 去开屏广告（4.65 保守加层）
  *
  * 4.56 装后用户反馈丰巢打不开闪退。4.56 三层里最可能肇事的：
  * ① SplashFragment.onCreateView 返回 null + block onViewCreated：
@@ -57,24 +57,34 @@ public class FengChaoRule implements AppRule {
             "com.fcbox.hivebox.business.splashad.SplashActivity";
     private static final String XBANNER = "com.stx.xhb.androidx.XBanner";
 
-    /** 窄拦截范围：只剩两个开屏加载管理类 */
+    /** 窄拦截范围：开屏加载管理类 + 热启动预加载 + DSP 直客代理
+     *  + 数据源（4.65 在 4.57 两类基础上加一层，仍 void-only
+     *  只拦不回调）。SplashActivity 只按确切方法名拦缓存直显
+     *  入口 loadPreparedSplashAd，见 installLoadBlocks 特判。 */
     private static final String[] AD_CLASSES = {
             "com.fcbox.hivebox.business.advert.AppAdSdkManager",
-            "com.fcbox.hivebox.business.splashad.AdSplashManagerV2"};
+            "com.fcbox.hivebox.business.splashad.AdSplashManagerV2",
+            "com.fcbox.hivebox.business.advert.splash.SplashAdHotloadObserver",
+            "com.fcbox.hivebox.business.splashad.impl.DspSplashAgent",
+            "com.fcbox.hivebox.business.advert.splash.SplashDataSourceImpl"};
 
-    /** 参数标记收窄到开屏专属实体，去掉 AdConfigBean 等通用名 */
+    /** 参数标记只留开屏专属实体，不含 AdConfigBean 等通用名 */
     private static final String[] PARAM_MARKERS = {
-            "SplashAdClient", "SplashParam"};
+            "SplashAdClient", "SplashParam", "AdSplashParam", "DspAdBean"};
 
     /** 未混淆加载名（仅 void 非 suspend 时拦） */
     private static final String[] LOAD_NAMES = {
             "loadSplashAd", "safeLoadAd", "loadAds",
             "loadSplashAdInner", "loadAndSelectAdClient",
-            "requestHotSplashAd", "showSplashAd"};
+            "requestHotSplashAd", "showSplashAd", "loadPreparedSplashAd"};
 
-    private static final long[] SKIP_CLICK_STAGES = {800L, 2000L, 3500L};
+    private static final long[] SKIP_CLICK_STAGES = {300L, 600L, 1000L, 1800L, 3000L};
 
     private final AtomicBoolean installed = new AtomicBoolean(false);
+    private final AtomicBoolean loadInstalled = new AtomicBoolean(false);
+    private final AtomicBoolean skipInstalled = new AtomicBoolean(false);
+    private final AtomicInteger loadBlockCount = new AtomicInteger();
+    private final AtomicInteger skipClickCount = new AtomicInteger();
     private final AtomicInteger retries = new AtomicInteger();
     private final java.util.Map<Activity, Boolean> skipClicked =
             Collections.synchronizedMap(new WeakHashMap<Activity, Boolean>());
@@ -105,25 +115,36 @@ public class FengChaoRule implements AppRule {
             }
         }
         ctx.log("丰巢：保守拦截" + (installed.get() ? "已挂" : "待壳解密重试")
-                + " + 点原生跳过键 + 横幅过滤（4.57 保启动）");
+                + " 窄拦截" + loadBlockCount.get() + "入口"
+                + " + 点原生跳过键 + 横幅过滤（4.65 保启动）");
     }
 
     private void install(final RuleContext ctx) {
         if (installed.get()) return;
-        int hooks = 0;
-        try {
-            hooks += installLoadBlocks(ctx);
-        } catch (Throwable t) {
-            ctx.log("丰巢：加载拦截安装异常已吞 " + t);
+        // 4.65 修失效点：旧版任一钩子挂上就标记完成，壳解密前
+        // 窄拦截没挂上也永不重试。现两层分别记账，都挂上才完成。
+        if (!loadInstalled.get()) {
+            try {
+                int n = installLoadBlocks(ctx);
+                if (n > 0) {
+                    loadBlockCount.set(n);
+                    loadInstalled.set(true);
+                }
+            } catch (Throwable t) {
+                ctx.log("丰巢：加载拦截安装异常已吞 " + t);
+            }
         }
-        try {
-            hooks += installSkipClick(ctx);
-        } catch (Throwable t) {
-            ctx.log("丰巢：跳过键安装异常已吞 " + t);
+        if (!skipInstalled.get()) {
+            try {
+                if (installSkipClick(ctx) > 0) skipInstalled.set(true);
+            } catch (Throwable t) {
+                ctx.log("丰巢：跳过键安装异常已吞 " + t);
+            }
         }
-        if (hooks > 0) {
+        if (loadInstalled.get() && skipInstalled.get()) {
             installed.set(true);
-            ctx.log("丰巢：拦截安装完成，共 " + hooks + " 个钩子");
+            ctx.log("丰巢：拦截安装完成，窄拦截" + loadBlockCount.get()
+                    + "入口 + 跳过键已挂");
         }
     }
 
@@ -156,6 +177,26 @@ public class FengChaoRule implements AppRule {
 
     private int installLoadBlocks(final RuleContext ctx) {
         int hooks = 0;
+        // 缓存物料直显入口：SplashActivity.loadPreparedSplashAd
+        // 只按确切名 + void 非 suspend 拦，不碰其它 Activity 方法
+        try {
+            Class<?> splash = ctx.findClassOrNull(SPLASH_ACTIVITY);
+            if (splash != null) {
+                for (Method m : splash.getDeclaredMethods()) {
+                    if (!"loadPreparedSplashAd".equals(m.getName())) continue;
+                    if (!isLoadEntry(m)) continue;
+                    if (ctx.hookMethod(m, new RuleContext.Body() {
+                        @Override
+                        public Object run(RuleContext.Param param) {
+                            ctx.log("丰巢：缓存开屏直显已拦 loadPreparedSplashAd");
+                            return null;
+                        }
+                    })) hooks++;
+                }
+            }
+        } catch (Throwable t) {
+            ctx.log("丰巢：缓存直显拦截安装异常已吞 " + t);
+        }
         for (String className : AD_CLASSES) {
             Class<?> clz = ctx.findClassOrNull(className);
             if (clz == null) continue;
@@ -212,15 +253,25 @@ public class FengChaoRule implements AppRule {
     // ------------------------------------------------------ 点原生跳过键
 
     private int installSkipClick(final RuleContext ctx) {
-        if (ctx.after(SPLASH_ACTIVITY, "onResume", new RuleContext.AfterBody() {
-            @Override
-            public void run(RuleContext.Param param) {
-                try {
-                    scheduleSkipClick(ctx, (Activity) param.thisObject);
-                } catch (Throwable ignore) {
+        // 全局 Activity.onResume + 运行时确切类名识别：壳解密前
+        // SplashActivity 类不可见时直挂会落空（豆瓣同款教训）
+        try {
+            if (ctx.hookAllAfter(Activity.class, "onResume",
+                    new RuleContext.AfterBody() {
+                @Override
+                public void run(RuleContext.Param param) {
+                    try {
+                        Object self = param.thisObject;
+                        if (self == null) return;
+                        if (!SPLASH_ACTIVITY.equals(self.getClass().getName())) return;
+                        scheduleSkipClick(ctx, (Activity) self);
+                    } catch (Throwable ignore) {
+                    }
                 }
-            }
-        })) return 1;
+            })) return 1;
+        } catch (Throwable t) {
+            ctx.log("丰巢：跳过键挂载异常已吞 " + t);
+        }
         return 0;
     }
 
@@ -236,11 +287,18 @@ public class FengChaoRule implements AppRule {
                                 ? activity.getWindow().getDecorView() : null;
                         if (root == null) return;
                         View skip = findSkipView(root, 0);
-                        if (skip == null) return;
+                        if (skip == null) {
+                            if (delay == SKIP_CLICK_STAGES[SKIP_CLICK_STAGES.length - 1]) {
+                                ctx.log("丰巢：跳过键未找到（末档" + delay
+                                        + "ms）累计点中" + skipClickCount.get() + "次");
+                            }
+                            return;
+                        }
                         skipClicked.put(activity, Boolean.TRUE);
                         boolean clicked = skip.performClick();
+                        if (clicked) skipClickCount.incrementAndGet();
                         ctx.log("丰巢：已点原生跳过键(" + delay + "ms) clicked="
-                                + clicked);
+                                + clicked + " 累计" + skipClickCount.get() + "次");
                     } catch (Throwable t) {
                         ctx.log("丰巢：点跳过键异常已吞 " + t);
                     }
@@ -249,20 +307,28 @@ public class FengChaoRule implements AppRule {
         }
     }
 
-    /** 找文本恰为「跳过」或「跳过+数字」的可见 TextView，限深度防环 */
+    /** 找文本/contentDescription 为「跳过/跳过N」的可见 View
+     *  （不限 TextView，去空格匹配），限深度防环 */
     private static View findSkipView(View view, int depth) {
-        if (view == null || depth > 12) return null;
+        if (view == null || depth > 14) return null;
         if (view.getVisibility() != View.VISIBLE) return null;
+        String label = null;
         if (view instanceof TextView) {
             CharSequence text = ((TextView) view).getText();
-            if (text != null && isSkipText(text.toString().trim())) {
-                // 优先点可点击的自身或父级，点不动再退回 TextView
-                if (view.isClickable()) return view;
-                View parent = view.getParent() instanceof View
-                        ? (View) view.getParent() : null;
-                if (parent != null && parent.isClickable()) return parent;
-                return view;
+            if (text != null) label = text.toString();
+        }
+        if (label == null && view.getContentDescription() != null) {
+            label = view.getContentDescription().toString();
+        }
+        if (label != null && isSkipText(label.replace(" ", "").trim())) {
+            if (view.isClickable()) return view;
+            View cur = view;
+            for (int i = 0; i < 4; i++) {
+                if (!(cur.getParent() instanceof View)) break;
+                cur = (View) cur.getParent();
+                if (cur.isClickable()) return cur;
             }
+            return view;
         }
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
