@@ -6,7 +6,7 @@
 每个 App 一套独立的 hook 策略，单条规则异常不影响其它 App。
 
 - 包名：`com.luoyu.adclear`
-- 当前版本：**4.64**（versionCode 76）
+- 当前版本：**4.66**（versionCode 78）
 - 运行环境：需要支持 libxposed 现代 API 102 的 LSPosed（4.29 起从旧版 API 82 迁移）
 - 架构：libxposed `XposedModule.onPackageReady` 入口 + 规则注册表，模块元数据在 `META-INF/xposed/`
 
@@ -24,7 +24,7 @@
 | 携程旅行 | `ctrip.android.view` | ✅ 开屏 | 自研 adlib，Presenter 请求入口拦 + onNoAd 原生跳过，不碰启动链 |
 | 豆瓣 | `com.douban.frodo` | ✅ 规则已接入（4.61 保守回退，待真机验证） | 易盾加固；只留 AdDataManager 总闸（签名特征定位 H/W，异步回无广告）+ 确切开屏页点跳过键只点一次；4.59 展示层卡开屏、4.60 finish 兜底疑似自动退出，均已撤 |
 | 红果免费短剧 | `com.phoenix.read` | ✅ 规则已接入（4.64，待真机验证） | 整体解包多层：ExperimentUtil 六开关全关 + 九份广告配置通用关停 + 三 provider 插入拦 + 广告视图渲染隐藏 + getForceTime/forcedViewingTime 清零解除锁滑，不碰激励/金币/播放器/免广权益 |
-| 番茄免费小说 | `com.dragon.read` | ✅ 横幅+内嵌卡 | 阅读页底部横幅 + 正文内嵌卡/整页广告（阅读流动态请求/插入拦截），不碰金币激励 |
+| 番茄免费小说 | `com.dragon.read` | ⚠️ 4.66 待真机验证（内嵌视频卡又现） | 阅读页底部横幅 + 正文内嵌卡/整页广告（阅读流动态请求/插入拦截）+ 4.66 短剧段落插入卡三层与 Mini 小卡、撤 canLoadAd 闸门（连带章前金币），不碰金币激励 |
 | AppShare | `info.muge.appshare` | ✅ 规则已接入 | TradPlus 聚合开屏/原生广告卡/横幅/插屏拦截，不碰激励 |
 | Soul | `cn.soulapp.android` | ✅ 规则已接入 | 开屏+广场信息流广告帖，聚合总闸 AdRequester 签名定位拦截（4.55，含 soulad 直客/离线缓存，激励放行）+ 穿山甲/优量汇/京东联盟 SDK 层 + 广告帖 ViewHolder 兜底隐藏 |
 | 百度网盘 | `com.baidu.netdisk` | ✅ 规则已接入 | 开屏决策闸门强制不展示 + SDK 层拦截，不碰会员/限速 |

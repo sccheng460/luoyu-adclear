@@ -43,6 +43,22 @@ import java.util.Set;
  * getOneStopAdModel 强制 null（n 内只构造四类广告行、原生无缓存/
  * 会员分支即返回 null，章前金币激励走 l/k 独立配置链，不受影响）。
  *
+ * 4.66（7.4.9.32 样本，用户截图正文内嵌视频卡「播放全集」仍在）：
+ * 旧钩子在新版全部存在且签名未变，卡是另一条新链——短剧段落插入
+ * （component/shortvideo，字符串「播放全集」实测在 paragraph/s，
+ * 不走 OneStop 广告行）：ua5/a=ShortSeriesParagraphInsertProcessor
+ * 的 a(processor/a) 段落处理构造 paragraph/s、s0 两类卡；
+ * qa5/c.a(bookId) 读 SP「series_para_disabled_%s」为禁用开关
+ * （true=禁用，调用方 qa5/d.e、qa5/i.e 请求禁用判定 + ua5/a.a）。
+ * 三层：block ua5/a.a（按参数签名核对）、qa5/c.a 强制 true 走
+ * 原生禁用分支、Mini 小卡 ReadFlowVerticalMiniAdHelper.a 强制
+ * null + enableVerticalMiniCardMode 强制 false（未混淆类名，
+ * MiniAdLine 唯一构造方，FrontAdLine 只是 OneStop/Mini 行的
+ * 父类、无金币行，章前金币走 coinreward 独立链）。
+ * 同时撤 canLoadAd 强制 false：7.4.9.32 调用图实测其唯一调用方
+ * 是 ReaderAdManager.l 章前金币激励配置请求，旧闸门连带金币
+ * 且对广告无作用。
+ *
  * 只拦横幅与阅读流内嵌卡：不用 SdkAdBlocker 全量拦截（它会连金币激励视频
  * 一起拦，用户明确要求不动金币任务逻辑）；不拦任何 SDK 初始化
  * （携程闪退教训），不碰阅读/书架/金币业务。
@@ -106,9 +122,24 @@ public class FanQieRule implements AppRule {
             // 正文内嵌卡：无有效广告，走原生不插入分支
             {"com.dragon.read.ad.dynamicrequest.facade.ReadFlowAdDynamicInsertFacade",
                     "isExistValidAd"},
-            // 整页广告：阅读广告加载闸门
-            {"com.dragon.read.reader.ad.ReaderAdManager", "canLoadAd"},
+            // 4.66 Mini 小卡开关（未混淆）：上下模式小卡模式关闭，
+            // 调用方全是广告插入/请求链（拦截器 b/c、请求定时器等）
+            {"com.dragon.read.reader.ad.readflow.ReadFlowVerticalMiniAdHelper",
+                    "enableVerticalMiniCardMode"},
+            // 注意：ReaderAdManager.canLoadAd 不再强制 false——
+            // 7.4.9.32 唯一调用方是章前金币激励配置 l，连带金币。
     };
+
+    /** 4.66 Mini 小卡构造层：强制 null，走原生无数据不插入分支 */
+    private static final String[][] NULL_TARGETS_466 = {
+            {"com.dragon.read.reader.ad.readflow.ReadFlowVerticalMiniAdHelper",
+                    "a"},
+    };
+
+    private static final java.util.concurrent.atomic.AtomicInteger paraBlockCount =
+            new java.util.concurrent.atomic.AtomicInteger();
+    private static final java.util.concurrent.atomic.AtomicInteger paraDisableCount =
+            new java.util.concurrent.atomic.AtomicInteger();
 
     private static final Set<String> INSTALLED =
             Collections.synchronizedSet(new HashSet<String>());
@@ -159,6 +190,90 @@ public class FanQieRule implements AppRule {
             if (ctx.forceReturn(t[0], t[1], Boolean.FALSE)) {
                 INSTALLED.add(key);
                 ctx.log("番茄拦截已安装 " + t[0] + "." + t[1] + " -> false");
+            }
+        }
+        for (String[] t : NULL_TARGETS_466) {
+            String key = t[0] + "#" + t[1] + "@"
+                    + System.identityHashCode(ctx.classLoader);
+            if (INSTALLED.contains(key)) continue;
+            if (ctx.forceReturn(t[0], t[1], null)) {
+                INSTALLED.add(key);
+                ctx.log("番茄拦截已安装 " + t[0] + "." + t[1] + " -> null");
+            }
+        }
+        installShortSeriesPara(ctx);
+    }
+
+    /**
+     * 4.66 短剧段落插入卡（混淆类名，7.4.9.32 样本绑定，签名核对防误伤）：
+     * ua5/a.a(parserlevel.processor.a) void 段落处理——构造 paragraph
+     * 卡的唯一入口，拦下即不插入；qa5/c.a(String) boolean 禁用开关
+     * （SP series_para_disabled_%s，true=禁用）强制 true 走原生
+     * 「disabled, disable request」分支。类/签名对不上自动跳过，
+     * 其余层仍在。计数日志供真机核对命中。
+     */
+    private static void installShortSeriesPara(final RuleContext ctx) {
+        String key1 = "ua5.a#a@" + System.identityHashCode(ctx.classLoader);
+        if (!INSTALLED.contains(key1)) {
+            try {
+                Class<?> clz = ctx.findClassOrNull("ua5.a");
+                if (clz != null) {
+                    for (java.lang.reflect.Method m : clz.getDeclaredMethods()) {
+                        if (!"a".equals(m.getName())
+                                || m.getReturnType() != Void.TYPE
+                                || m.getParameterTypes().length != 1
+                                || !m.getParameterTypes()[0].getName()
+                                        .contains("parserlevel.processor")) {
+                            continue;
+                        }
+                        if (ctx.hookMethod(m, new RuleContext.Body() {
+                            @Override
+                            public Object run(RuleContext.Param param) {
+                                int n = paraBlockCount.incrementAndGet();
+                                if (n <= 5 || n % 20 == 0) {
+                                    ctx.log("番茄短剧段落卡插入已拦 count=" + n);
+                                }
+                                return null;
+                            }
+                        })) {
+                            INSTALLED.add(key1);
+                            ctx.log("番茄拦截已安装 ua5.a.a 短剧段落插入");
+                        }
+                    }
+                }
+            } catch (Throwable t) {
+                ctx.log("番茄短剧段落插入拦截安装失败 " + t);
+            }
+        }
+        String key2 = "qa5.c#a@" + System.identityHashCode(ctx.classLoader);
+        if (!INSTALLED.contains(key2)) {
+            try {
+                Class<?> clz = ctx.findClassOrNull("qa5.c");
+                if (clz != null) {
+                    for (java.lang.reflect.Method m : clz.getDeclaredMethods()) {
+                        if (!"a".equals(m.getName())
+                                || m.getReturnType() != Boolean.TYPE
+                                || m.getParameterTypes().length != 1
+                                || m.getParameterTypes()[0] != String.class) {
+                            continue;
+                        }
+                        if (ctx.hookMethod(m, new RuleContext.Body() {
+                            @Override
+                            public Object run(RuleContext.Param param) {
+                                int n = paraDisableCount.incrementAndGet();
+                                if (n <= 5 || n % 20 == 0) {
+                                    ctx.log("番茄短剧段落卡禁用开关已置 count=" + n);
+                                }
+                                return Boolean.TRUE;
+                            }
+                        })) {
+                            INSTALLED.add(key2);
+                            ctx.log("番茄拦截已安装 qa5.c.a -> true");
+                        }
+                    }
+                }
+            } catch (Throwable t) {
+                ctx.log("番茄短剧段落卡禁用开关安装失败 " + t);
             }
         }
     }
