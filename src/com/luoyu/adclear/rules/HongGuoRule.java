@@ -1,13 +1,21 @@
 package com.luoyu.adclear.rules;
 
+import android.app.Activity;
 import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
 
 import com.luoyu.adclear.AppRule;
 import com.luoyu.adclear.RuleContext;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -53,6 +61,25 @@ import java.util.concurrent.atomic.AtomicInteger;
  * 插入入口；④渲染层广告视图构造后隐藏兜底；⑤锁滑
  * getForceTime 全视图清零 + OneStopAdModel.forcedViewingTime
  * 清零。激励/金币/播放器/免广权益查询仍不碰。
+ *
+ * 4.67（开屏京东广告，跳过广告/扭转点击）：开屏全链实测——
+ * 启动别名 SplashActivity→MainFragmentActivity，SplashActivity.
+ * startCommonSplash→requestAd→rt4/r0.a(Single)→showAd→mq6/d
+ * presenter；品牌开屏 OpeningScreenADActivity.onCreate→
+ * SplashHelper.a→getSplashAdView→f→g→SplashHelper$c 读
+ * SplashAdConfig（ss/android/ad/splash 659 类为下游 SDK，
+ * 缓存预加载 SplashAdRealtimeKVWrapper）。配置把关点：
+ * AdAbSettingsHelper.getSplashAdConfig（调用方 7 处全开屏链），
+ * NsAdImpl.isSplashConfigEmpty 以 priority 列表判空、SplashHelper$6
+ * 按 priority 选广告源——priority 置空走原生无开屏分支。
+ * 故两层：①SplashAdConfig 构造后+getSplashAdConfig 取用后关停
+ * （priority 置空、冷/热间隔拉满、竞价数清零、pending 清零、
+ * reinstallSplashDisable=true、useRealtimeSplash=false）；
+ * ②确切开屏页点原生「跳过广告/跳过」键兜底缓存直显
+ * （SplashActivity/OpeningScreenADActivity 认跳过/跳过N/跳过广告，
+ * MainFragmentActivity 只认确切「跳过广告」防误点，每页只点一次）。
+ * 不拦 requestAd（订阅 doFinally 承接进主页，拦了怕卡开屏），
+ * 不拦初始化、不直跳主页、不定时 finish、不碰激励/金币。
  */
 public class HongGuoRule implements AppRule {
 
@@ -80,11 +107,12 @@ public class HongGuoRule implements AppRule {
     public void apply(RuleContext ctx) throws Throwable {
         install(ctx);
         registerRetry(ctx);
-        ctx.log("红果免费短剧：多层拦截已装（六开关全关 + 九配置关停 + 插入拦 + 渲染隐藏 + 锁滑清零 + FeedDraw窄拦，不碰激励/金币）");
+        ctx.log("红果免费短剧：多层拦截已装（六开关全关 + 九配置关停 + 插入拦 + 渲染隐藏 + 锁滑清零 + FeedDraw窄拦 + 开屏配置关停/跳过键，不碰激励/金币）");
     }
 
     private static void install(RuleContext ctx) {
         installGateAndConfig(ctx);
+        installSplash(ctx);
         try {
             String key = MANAGER + "#getAd@"
                     + System.identityHashCode(ctx.classLoader);
@@ -384,6 +412,212 @@ public class HongGuoRule implements AppRule {
         } catch (Throwable ignore) {
             return 0;
         }
+    }
+
+    // ------------------------------------------------------ 开屏广告
+
+    private static final String SPLASH_CONFIG =
+            "com.dragon.read.base.ssconfig.model.SplashAdConfig";
+    private static final AtomicInteger splashMutated = new AtomicInteger();
+    private static final AtomicInteger splashSkipClicked = new AtomicInteger();
+    private static final java.util.Map<Activity, Boolean> splashSkipDone =
+            Collections.synchronizedMap(new WeakHashMap<Activity, Boolean>());
+    private static final long[] SPLASH_SKIP_STAGES =
+            {300, 600, 1000, 1800, 3000};
+
+    private static void installSplash(final RuleContext ctx) {
+        // ① 开屏配置关停：构造后改字段
+        try {
+            String key = SPLASH_CONFIG + "#ctor@"
+                    + System.identityHashCode(ctx.classLoader);
+            if (!INSTALLED.contains(key)) {
+                Class<?> clz = ctx.findClassOrNull(SPLASH_CONFIG);
+                if (clz != null && ctx.hookAllConstructorsAfter(clz,
+                        new RuleContext.AfterBody() {
+                            @Override
+                            public void run(RuleContext.Param param) {
+                                int n = mutateSplashConfig(param.thisObject);
+                                if (n > 0) {
+                                    ctx.log("红果开屏配置已关停 改字段 " + n
+                                            + " 累计 " + splashMutated.incrementAndGet());
+                                }
+                            }
+                        })) {
+                    INSTALLED.add(key);
+                    ctx.log("红果拦截已安装 SplashAdConfig 构造后关停");
+                }
+            }
+        } catch (Throwable ignore) {
+        }
+        // ①b 取用后关停：单例可能在 hook 前已构造/被反射填字段
+        try {
+            Class<?> helper = ctx.findClassOrNull(
+                    "com.dragon.read.component.biz.impl.absettings.AdAbSettingsHelper");
+            if (helper != null) {
+                String key = "AdAbSettingsHelper.getSplashAdConfig@"
+                        + System.identityHashCode(ctx.classLoader);
+                if (!INSTALLED.contains(key) && ctx.hookAllAfter(helper,
+                        "getSplashAdConfig", new RuleContext.AfterBody() {
+                            @Override
+                            public void run(RuleContext.Param param) {
+                                try {
+                                    int n = mutateSplashConfig(param.getResult());
+                                    if (n > 0) {
+                                        ctx.log("红果开屏配置取用后关停 改字段 " + n
+                                                + " 累计 " + splashMutated.incrementAndGet());
+                                    }
+                                } catch (Throwable ignore) {
+                                }
+                            }
+                        })) {
+                    INSTALLED.add(key);
+                    ctx.log("红果拦截已安装 getSplashAdConfig 取用后关停");
+                }
+            }
+        } catch (Throwable ignore) {
+        }
+        // ② 点原生跳过键兜底缓存直显：全局 onResume + 确切类名识别
+        try {
+            String key = "splashSkipClick@"
+                    + System.identityHashCode(ctx.classLoader);
+            if (!INSTALLED.contains(key) && ctx.hookAllAfter(Activity.class,
+                    "onResume", new RuleContext.AfterBody() {
+                        @Override
+                        public void run(RuleContext.Param param) {
+                            try {
+                                Object self = param.thisObject;
+                                if (self == null) return;
+                                String name = self.getClass().getName();
+                                boolean splashPage =
+                                        "com.dragon.read.pages.splash.SplashActivity".equals(name)
+                                        || "com.dragon.read.ad.openingscreenad.OpeningScreenADActivity".equals(name);
+                                boolean mainPage =
+                                        "com.dragon.read.pages.main.MainFragmentActivity".equals(name);
+                                if (!splashPage && !mainPage) return;
+                                scheduleSplashSkip(ctx, (Activity) self, mainPage);
+                            } catch (Throwable ignore) {
+                            }
+                        }
+                    })) {
+                INSTALLED.add(key);
+                ctx.log("红果拦截已安装 开屏跳过键（确切开屏页只点一次）");
+            }
+        } catch (Throwable ignore) {
+        }
+    }
+
+    /**
+     * 开屏配置关停：priority 置空走原生无开屏分支
+     * （isSplashConfigEmpty 判空实测）；冷/热间隔拉满、竞价数与
+     * pending 清零、重装保护开、实时开屏关。loadTimeOut 不碰，
+     * 免得把无广告等待路径改出未知时序。
+     */
+    private static int mutateSplashConfig(Object cfg) {
+        if (cfg == null) return 0;
+        int n = 0;
+        try {
+            Object priority = getFieldObj(cfg, "priority");
+            if (priority instanceof java.util.List
+                    && !((java.util.List<?>) priority).isEmpty()) {
+                n += setField(cfg, "priority", new ArrayList<Object>());
+            }
+            n += setField(cfg, "coldLaunchInterval", 99999);
+            n += setField(cfg, "hotLaunchInterval", 99999);
+            n += setField(cfg, "hotLeaveInterval", 99999);
+            n += setField(cfg, "hotStartInterval", 99999999L);
+            n += setField(cfg, "coldLaunchBiddingCount", 0);
+            n += setField(cfg, "hotLaunchBiddingCount", 0);
+            n += setField(cfg, "coldLaunchPendingTime", 0);
+            n += setField(cfg, "hotLaunchPendingTime", 0);
+            n += setField(cfg, "reinstallSplashDisable", Boolean.TRUE);
+            n += setField(cfg, "reinstallSplashProtectTime", 99999);
+            n += setField(cfg, "useRealtimeSplash", Boolean.FALSE);
+            n += setField(cfg, "showCoverView", Boolean.FALSE);
+        } catch (Throwable ignore) {
+        }
+        return n;
+    }
+
+    private static void scheduleSplashSkip(final RuleContext ctx,
+            final Activity activity, final boolean exactAdTextOnly) {
+        for (final long delay : SPLASH_SKIP_STAGES) {
+            new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        if (Boolean.TRUE.equals(splashSkipDone.get(activity))) return;
+                        if (activity.isFinishing() || activity.isDestroyed()) return;
+                        View root = activity.getWindow() != null
+                                ? activity.getWindow().getDecorView() : null;
+                        if (root == null) return;
+                        View skip = findSplashSkipView(root, 0, exactAdTextOnly);
+                        if (skip == null) {
+                            if (delay == SPLASH_SKIP_STAGES[SPLASH_SKIP_STAGES.length - 1]
+                                    && !exactAdTextOnly) {
+                                ctx.log("红果开屏跳过键未找到（末档" + delay
+                                        + "ms）累计点中" + splashSkipClicked.get() + "次");
+                            }
+                            return;
+                        }
+                        splashSkipDone.put(activity, Boolean.TRUE);
+                        boolean clicked = skip.performClick();
+                        if (clicked) splashSkipClicked.incrementAndGet();
+                        ctx.log("红果已点开屏跳过键(" + delay + "ms) clicked="
+                                + clicked + " 累计" + splashSkipClicked.get() + "次");
+                    } catch (Throwable ignore) {
+                    }
+                }
+            }, delay);
+        }
+    }
+
+    /** 找「跳过广告/跳过/跳过N」可见 View（去空格匹配），限深度防环 */
+    private static View findSplashSkipView(View view, int depth,
+            boolean exactAdTextOnly) {
+        if (view == null || depth > 14) return null;
+        if (view.getVisibility() != View.VISIBLE) return null;
+        String label = null;
+        if (view instanceof TextView) {
+            CharSequence text = ((TextView) view).getText();
+            if (text != null) label = text.toString();
+        }
+        if (label == null && view.getContentDescription() != null) {
+            label = view.getContentDescription().toString();
+        }
+        if (label != null && isSplashSkipText(
+                label.replace(" ", "").trim(), exactAdTextOnly)) {
+            if (view.isClickable()) return view;
+            View cur = view;
+            for (int i = 0; i < 4; i++) {
+                if (!(cur.getParent() instanceof View)) break;
+                cur = (View) cur.getParent();
+                if (cur.isClickable()) return cur;
+            }
+            return view;
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View found = findSplashSkipView(
+                        group.getChildAt(i), depth + 1, exactAdTextOnly);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static boolean isSplashSkipText(String s, boolean exactAdTextOnly) {
+        if ("跳过广告".equals(s)) return true;
+        if (exactAdTextOnly) return false;
+        if ("跳过".equals(s)) return true;
+        if (s.startsWith("跳过") && s.length() <= 6) {
+            for (int i = 2; i < s.length(); i++) {
+                char c = s.charAt(i);
+                if (!Character.isDigit(c) && c != 's' && c != 'S') return false;
+            }
+            return true;
+        }
+        return false;
     }
 
     /** 类后到时序：attach 与 Activity.onCreate 前重试安装（有界） */
