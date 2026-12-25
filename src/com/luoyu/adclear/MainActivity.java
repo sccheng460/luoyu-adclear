@@ -30,6 +30,8 @@ import java.util.List;
 
 /**
  * AdPass —— 主界面（落雨和念念共创，原落雨去广告）
+ * 4.74 对照 ViPass 首页收紧布局比例（标题/状态卡/统计卡/列表行/导航更紧凑，
+ * 导航图标实心、统计图标彩色），规则不动。
  * 4.73 应用详情页（ViPass 风格）+ 页面风格三档（MIUIX/Material 3 Expressive/COUI）+ 小红书去水印。
  * 4.72 主题设置：莫奈动态取色（Android 12+ 系统色，低版本回退预设）、
  * 浅色/深色/跟随系统、强调色预设、界面缩放，全界面走主题变量重绘，
@@ -146,7 +148,7 @@ public class MainActivity extends Activity {
         navBox.setWeightSum(4f);
         navBox.setBackgroundColor(cCard);
         // 左右不留边距，四格才是真正的屏幕四等分
-        navBox.setPadding(0, dp(8), 0, dp(12));
+        navBox.setPadding(0, dp(6), 0, dp(8));
         if (styleIdx == 2) {
             // COUI：悬浮圆角导航条
             navWrap.setBackgroundColor(cBg);
@@ -184,7 +186,7 @@ public class MainActivity extends Activity {
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setClipChildren(false);
-        page.setPadding(dp(16), dp(24), dp(16), dp(28));
+        page.setPadding(dp(16), dp(16), dp(16), dp(20));
         scroll.addView(page);
         pageBox.addView(scroll, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -216,8 +218,8 @@ public class MainActivity extends Activity {
             LinearLayout item = new LinearLayout(this);
             item.setOrientation(LinearLayout.VERTICAL);
             item.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.CENTER_VERTICAL);
-            item.setPadding(0, dp(4), 0, dp(2));
-            item.setMinimumHeight(dp(60));
+            item.setPadding(0, dp(2), 0, 0);
+            item.setMinimumHeight(dp(52));
             item.setClickable(true);
             item.setFocusable(true);
             item.setContentDescription(labels[i]);
@@ -228,17 +230,18 @@ public class MainActivity extends Activity {
 
             // 图标与文字都显式居中，不靠父容器 gravity 兜底
             // （4.69 真机上标签贴格子左侧、与图标错位）
-            NavIcon icon = new NavIcon(this, i, sel ? cText : cNavOff);
+            NavIcon icon = new NavIcon(this, i, sel ? cText : cNavOff,
+                    styleIdx == 1 && sel ? cPillBg : cCard);
             LinearLayout.LayoutParams iconLp =
-                    new LinearLayout.LayoutParams(dp(26), dp(26));
+                    new LinearLayout.LayoutParams(dp(24), dp(24));
             iconLp.gravity = Gravity.CENTER_HORIZONTAL;
             item.addView(icon, iconLp);
 
-            TextView label = text(labels[i], 12, sel ? cText : cNavOff, sel);
+            TextView label = text(labels[i], 11, sel ? cText : cNavOff, sel);
             label.setGravity(Gravity.CENTER);
             label.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
             label.setTypeface(sel ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
-            label.setPadding(0, dp(4), 0, 0);
+            label.setPadding(0, dp(2), 0, 0);
             LinearLayout.LayoutParams labelLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -251,23 +254,23 @@ public class MainActivity extends Activity {
                 }
             });
             // 宽度 0 + weight 1 + weightSum 4：四格严格等宽
-            navBox.addView(item, new LinearLayout.LayoutParams(0, dp(64), 1f));
+            navBox.addView(item, new LinearLayout.LayoutParams(0, dp(56), 1f));
         }
     }
 
     /** 大标题 + 副标题（左对齐） */
     private void addTitle(LinearLayout page, String title, String sub) {
-        page.addView(text(title, 40, cText, true));
-        TextView s = text(sub, 15, cSub, false);
-        s.setPadding(dp(2), dp(4), 0, 0);
+        page.addView(text(title, 34, cText, true));
+        TextView s = text(sub, 13, cSub, false);
+        s.setPadding(dp(1), dp(2), 0, 0);
         page.addView(s);
     }
 
     private void addGroupTitle(LinearLayout page, String title) {
-        int size = styleIdx == 1 ? 15 : styleIdx == 2 ? 14 : 17;
-        int color = styleIdx == 1 ? cAccentDark : styleIdx == 2 ? cSub : cText;
-        TextView t = text(title, size, color, true);
-        t.setPadding(dp(6), dp(24), dp(6), dp(10));
+        int size = styleIdx == 1 ? 13 : 14;
+        int color = styleIdx == 1 ? cAccentDark : cSub;
+        TextView t = text(title, size, color, styleIdx == 1);
+        t.setPadding(dp(4), dp(18), dp(4), dp(8));
         page.addView(t);
     }
 
@@ -295,7 +298,7 @@ public class MainActivity extends Activity {
                 + "强制停止目标应用再打开即可生效", 12, cSub, false);
         tip.setGravity(Gravity.CENTER);
         tip.setLineSpacing(dp(4), 1f);
-        tip.setPadding(dp(12), dp(22), dp(12), 0);
+        tip.setPadding(dp(12), dp(16), dp(12), 0);
         page.addView(tip);
     }
 
@@ -311,29 +314,30 @@ public class MainActivity extends Activity {
                 new int[]{cAccentBg, cAccentBg2});
         bg.setCornerRadius(cardR());
         card.setBackground(bg);
-        card.setClipChildren(false);
+        card.setClipChildren(true);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(20);
+        lp.topMargin = dp(14);
         card.setLayoutParams(lp);
 
         CheckRing ring = new CheckRing(this, cRing);
         FrameLayout.LayoutParams ringLp = new FrameLayout.LayoutParams(
-                dp(190), dp(190), Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-        ringLp.rightMargin = -dp(56);
+                dp(160), dp(160), Gravity.RIGHT | Gravity.BOTTOM);
+        ringLp.rightMargin = -dp(80);
+        ringLp.bottomMargin = -dp(72);
         card.addView(ring, ringLp);
 
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
-        texts.setPadding(dp(20), dp(22), dp(20), dp(22));
-        texts.addView(text("规则就绪", 30, cText, true));
+        texts.setPadding(dp(18), dp(14), dp(18), dp(14));
+        texts.addView(text("规则就绪", 24, cText, true));
         TextView ver = text("版本：" + versionName()
-                + " (" + versionCode() + ")", 16, cStatusSub, false);
-        ver.setPadding(0, dp(8), 0, 0);
+                + " (" + versionCode() + ")", 14, cStatusSub, false);
+        ver.setPadding(0, dp(4), 0, 0);
         texts.addView(ver);
-        TextView frame = text("LSPosed · API 102", 16, cStatusSub, false);
-        frame.setPadding(0, dp(3), 0, 0);
+        TextView frame = text("LSPosed · API 102", 14, cStatusSub, false);
+        frame.setPadding(0, dp(1), 0, 0);
         texts.addView(frame);
         card.addView(texts, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -348,14 +352,14 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(12);
+        lp.topMargin = dp(10);
         row.setLayoutParams(lp);
 
         row.addView(statCard("适配应用", all.size()),
                 new LinearLayout.LayoutParams(0,
                         ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         View gap = new View(this);
-        row.addView(gap, new LinearLayout.LayoutParams(dp(12), 1));
+        row.addView(gap, new LinearLayout.LayoutParams(dp(10), 1));
         row.addView(statCard("已启用", enabledCount()),
                 new LinearLayout.LayoutParams(0,
                         ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -366,20 +370,20 @@ public class MainActivity extends Activity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(round(cCard, cardR()));
-        card.setPadding(dp(18), dp(16), dp(18), dp(16));
+        card.setPadding(dp(16), dp(12), dp(16), dp(12));
         if (Build.VERSION.SDK_INT >= 21) card.setElevation(dp(1));
 
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        TextView dot = text("≡", 15, cSub, true);
-        dot.setPadding(0, 0, dp(7), 0);
+        TextView dot = text("≡", 14, cAccent, true);
+        dot.setPadding(0, 0, dp(6), 0);
         head.addView(dot);
-        head.addView(text(label, 15, cSub, false));
+        head.addView(text(label, 13, cSub, false));
         card.addView(head);
 
-        TextView num = text(String.valueOf(value), 36, cText, true);
-        num.setPadding(0, dp(8), 0, 0);
+        TextView num = text(String.valueOf(value), 28, cText, true);
+        num.setPadding(0, dp(4), 0, 0);
         card.addView(num);
         return card;
     }
@@ -412,7 +416,7 @@ public class MainActivity extends Activity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(round(cCard, cardR()));
-        card.setPadding(dp(18), dp(18), dp(18), dp(18));
+        card.setPadding(dp(14), dp(14), dp(14), dp(14));
         if (Build.VERSION.SDK_INT >= 21) card.setElevation(dp(1));
 
         LinearLayout top = new LinearLayout(this);
@@ -427,7 +431,7 @@ public class MainActivity extends Activity {
         LinearLayout nameRow = new LinearLayout(this);
         nameRow.setOrientation(LinearLayout.HORIZONTAL);
         nameRow.setGravity(Gravity.CENTER_VERTICAL);
-        nameRow.addView(text(e.displayName, 17,
+        nameRow.addView(text(e.displayName, 16,
                 e.installed ? cText : cSub, true));
         TextView ver = text(e.installed
                         ? "  " + e.installedVersion
@@ -445,7 +449,7 @@ public class MainActivity extends Activity {
 
         TextView summary = text(summaryOf(e), 13,
                 e.installed ? cAccentDark : cFaint, false);
-        summary.setPadding(0, dp(5), 0, 0);
+        summary.setPadding(0, dp(3), 0, 0);
         summary.setLineSpacing(dp(3), 1f);
         summary.setMaxLines(2);
         summary.setEllipsize(TextUtils.TruncateAt.END);
@@ -462,12 +466,12 @@ public class MainActivity extends Activity {
             line.setBackgroundColor(cDivider);
             LinearLayout.LayoutParams lineLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1) / 2));
-            lineLp.topMargin = dp(14);
+            lineLp.topMargin = dp(10);
             card.addView(line, lineLp);
 
             TextView detail = text(e.detail, 13, cSub, false);
             detail.setLineSpacing(dp(4), 1f);
-            detail.setPadding(0, dp(10), 0, dp(2));
+            detail.setPadding(0, dp(8), 0, dp(2));
             card.addView(detail);
         }
 
@@ -480,7 +484,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = dp(10);
+        lp.bottomMargin = dp(8);
         card.setLayoutParams(lp);
         return card;
     }
@@ -488,8 +492,8 @@ public class MainActivity extends Activity {
     /** 已安装用应用真实图标；未安装用首字圆形徽标灰显 */
     private View buildAppIcon(AppEntry e) {
         LinearLayout.LayoutParams lp =
-                new LinearLayout.LayoutParams(dp(52), dp(52));
-        lp.rightMargin = dp(14);
+                new LinearLayout.LayoutParams(dp(46), dp(46));
+        lp.rightMargin = dp(12);
         if (e.installed && e.icon != null) {
             ImageView icon = new ImageView(this);
             icon.setImageDrawable(e.icon);
@@ -498,9 +502,9 @@ public class MainActivity extends Activity {
         }
         String first = e.displayName.length() > 0
                 ? e.displayName.substring(0, 1) : "?";
-        TextView badge = text(first, 20, cAccentDark, true);
+        TextView badge = text(first, 18, cAccentDark, true);
         badge.setGravity(Gravity.CENTER);
-        badge.setBackground(round(cPillBg, dp(16)));
+        badge.setBackground(round(cPillBg, dp(14)));
         badge.setLayoutParams(lp);
         return badge;
     }
@@ -511,12 +515,12 @@ public class MainActivity extends Activity {
      */
     private View buildStateButton(final AppEntry e, final boolean enabled) {
         String label = !e.installed ? "未安装" : enabled ? "已启用" : "已停用";
-        TextView b = text(label, 14,
+        TextView b = text(label, 13,
                 enabled ? cOnAccent : e.installed ? cAccentDark : cFaint, true);
         b.setGravity(Gravity.CENTER);
         b.setBackground(round(enabled ? cAccent : cPillBg, dp(999)));
-        b.setPadding(dp(16), dp(9), dp(16), dp(9));
-        b.setMinWidth(dp(76));
+        b.setPadding(dp(14), dp(7), dp(14), dp(7));
+        b.setMinWidth(dp(68));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -570,7 +574,7 @@ public class MainActivity extends Activity {
         scroll.setBackgroundColor(cBg);
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(dp(16), dp(24), dp(16), dp(28));
+        page.setPadding(dp(16), dp(16), dp(16), dp(20));
         scroll.addView(page);
         pageBox.addView(scroll, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -579,13 +583,13 @@ public class MainActivity extends Activity {
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        TextView back = text("\u2190", 20, cText, true);
+        TextView back = text("\u2190", 18, cText, true);
         back.setGravity(Gravity.CENTER);
         back.setBackground(round(cCard, dp(999)));
         back.setContentDescription("返回");
         LinearLayout.LayoutParams backLp =
-                new LinearLayout.LayoutParams(dp(48), dp(48));
-        backLp.rightMargin = dp(14);
+                new LinearLayout.LayoutParams(dp(42), dp(42));
+        backLp.rightMargin = dp(12);
         back.setLayoutParams(backLp);
         back.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
@@ -594,7 +598,7 @@ public class MainActivity extends Activity {
             }
         });
         head.addView(back);
-        head.addView(text("应用详情", 28, cText, true));
+        head.addView(text("应用详情", 24, cText, true));
         page.addView(head);
 
         // 应用卡
@@ -602,23 +606,23 @@ public class MainActivity extends Activity {
         appCard.setOrientation(LinearLayout.HORIZONTAL);
         appCard.setGravity(Gravity.CENTER_VERTICAL);
         appCard.setBackground(round(cCard, cardR()));
-        appCard.setPadding(dp(20), dp(20), dp(20), dp(20));
+        appCard.setPadding(dp(16), dp(16), dp(16), dp(16));
         if (Build.VERSION.SDK_INT >= 21) appCard.setElevation(dp(1));
         LinearLayout.LayoutParams acLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
-        acLp.topMargin = dp(22);
+        acLp.topMargin = dp(16);
         appCard.setLayoutParams(acLp);
         appCard.addView(buildAppIcon(e));
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
-        texts.addView(text(e.displayName, 24,
+        texts.addView(text(e.displayName, 20,
                 e.installed ? cText : cSub, true));
-        TextView pkg = text(e.packageName, 14, cSub, false);
-        pkg.setPadding(0, dp(4), 0, 0);
+        TextView pkg = text(e.packageName, 13, cSub, false);
+        pkg.setPadding(0, dp(3), 0, 0);
         texts.addView(pkg);
         TextView ver = text(e.installed ? e.installedVersion : "未安装",
-                14, cSub, false);
+                13, cSub, false);
         ver.setPadding(0, dp(2), 0, 0);
         texts.addView(ver);
         appCard.addView(texts, new LinearLayout.LayoutParams(0,
@@ -630,24 +634,24 @@ public class MainActivity extends Activity {
         swCard.setOrientation(LinearLayout.HORIZONTAL);
         swCard.setGravity(Gravity.CENTER_VERTICAL);
         swCard.setBackground(round(cCard, cardR()));
-        swCard.setPadding(dp(20), dp(18), dp(20), dp(18));
+        swCard.setPadding(dp(16), dp(14), dp(16), dp(14));
         if (Build.VERSION.SDK_INT >= 21) swCard.setElevation(dp(1));
         LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
-        swLp.topMargin = dp(14);
+        swLp.topMargin = dp(10);
         swCard.setLayoutParams(swLp);
-        NavIcon puzzle = new NavIcon(this, TAB_EXTRA, cAccentDark);
+        NavIcon puzzle = new NavIcon(this, TAB_EXTRA, cAccentDark, cPillBg);
         puzzle.setBackground(round(cPillBg, dp(14)));
-        puzzle.setPadding(dp(10), dp(10), dp(10), dp(10));
+        puzzle.setPadding(dp(9), dp(9), dp(9), dp(9));
         LinearLayout.LayoutParams pzLp =
-                new LinearLayout.LayoutParams(dp(48), dp(48));
-        pzLp.rightMargin = dp(14);
+                new LinearLayout.LayoutParams(dp(44), dp(44));
+        pzLp.rightMargin = dp(12);
         puzzle.setLayoutParams(pzLp);
         swCard.addView(puzzle);
         LinearLayout swTexts = new LinearLayout(this);
         swTexts.setOrientation(LinearLayout.VERTICAL);
-        swTexts.addView(text("启用模块", 17, cText, false));
+        swTexts.addView(text("启用模块", 16, cText, false));
         TextView swSub = text("修改后请重新打开目标应用", 13, cSub, false);
         swSub.setPadding(0, dp(3), 0, 0);
         swTexts.addView(swSub);
@@ -673,9 +677,9 @@ public class MainActivity extends Activity {
         LinearLayout descCard = new LinearLayout(this);
         descCard.setOrientation(LinearLayout.VERTICAL);
         descCard.setBackground(round(cCard, cardR()));
-        descCard.setPadding(dp(20), dp(18), dp(20), dp(18));
+        descCard.setPadding(dp(16), dp(14), dp(16), dp(14));
         if (Build.VERSION.SDK_INT >= 21) descCard.setElevation(dp(1));
-        TextView desc = text(e.detail, 15, cText, false);
+        TextView desc = text(e.detail, 14, cText, false);
         desc.setLineSpacing(dp(5), 1f);
         descCard.addView(desc);
         page.addView(descCard);
@@ -685,8 +689,8 @@ public class MainActivity extends Activity {
     /** 开关：Material3 大胶囊带勾/叉，COUI 小一号，MIUIX 标准 */
     private View buildSwitch(boolean on, boolean clickable,
                              View.OnClickListener click) {
-        int w = styleIdx == 1 ? 64 : styleIdx == 2 ? 52 : 58;
-        int h = styleIdx == 1 ? 38 : styleIdx == 2 ? 30 : 34;
+        int w = styleIdx == 1 ? 60 : styleIdx == 2 ? 50 : 54;
+        int h = styleIdx == 1 ? 36 : styleIdx == 2 ? 28 : 32;
         FrameLayout track = new FrameLayout(this);
         track.setBackground(round(on ? cAccent
                 : blend(cSub, cBg, 0.55f), dp(999)));
@@ -815,7 +819,7 @@ public class MainActivity extends Activity {
                 + "重启目标应用后生效", 12, cSub, false);
         tip.setGravity(Gravity.CENTER);
         tip.setLineSpacing(dp(4), 1f);
-        tip.setPadding(dp(12), dp(22), dp(12), 0);
+        tip.setPadding(dp(12), dp(16), dp(12), 0);
         page.addView(tip);
     }
 
@@ -825,7 +829,7 @@ public class MainActivity extends Activity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(round(cCard, cardR()));
-        card.setPadding(dp(18), dp(4), dp(18), dp(4));
+        card.setPadding(dp(16), dp(2), dp(16), dp(2));
         if (Build.VERSION.SDK_INT >= 21) card.setElevation(dp(1));
         return card;
     }
@@ -854,22 +858,22 @@ public class MainActivity extends Activity {
         LinearLayout r = new LinearLayout(this);
         r.setOrientation(LinearLayout.HORIZONTAL);
         r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(0, dp(18), 0, dp(18));
+        r.setPadding(0, dp(13), 0, dp(13));
 
-        RowIcon icon = new RowIcon(this, label, cSub);
+        RowIcon icon = new RowIcon(this, label, blend(cText, cSub, 0.35f));
         LinearLayout.LayoutParams iconLp =
-                new LinearLayout.LayoutParams(dp(24), dp(24));
-        iconLp.rightMargin = dp(14);
+                new LinearLayout.LayoutParams(dp(22), dp(22));
+        iconLp.rightMargin = dp(12);
         r.addView(icon, iconLp);
 
-        r.addView(text(label, 16, cText, false),
+        r.addView(text(label, 15, cText, false),
                 new LinearLayout.LayoutParams(0,
                         ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView v = text(value, 15, cSub, false);
+        TextView v = text(value, 14, cSub, false);
         v.setGravity(Gravity.RIGHT);
         r.addView(v);
         if (click != null) {
-            TextView arrow = text("›", 18, cFaint, false);
+            TextView arrow = text("›", 16, cFaint, false);
             arrow.setPadding(dp(8), 0, 0, 0);
             r.addView(arrow);
             r.setOnClickListener(click);
@@ -925,10 +929,10 @@ public class MainActivity extends Activity {
 
     private void renderBanner() {
         bannerBox.removeAllViews();
-        TextView banner = text(bannerLabel, 15, cOnAccent, true);
+        TextView banner = text(bannerLabel, 14, cOnAccent, true);
         banner.setGravity(Gravity.CENTER);
-        banner.setBackground(round(bannerClickable ? cAccent : cAccentSoft, dp(18)));
-        banner.setPadding(dp(16), dp(14), dp(16), dp(14));
+        banner.setBackground(round(bannerClickable ? cAccent : cAccentSoft, dp(16)));
+        banner.setPadding(dp(14), dp(11), dp(14), dp(11));
         banner.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 if (updVersion == null) return;
@@ -952,7 +956,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(14);
+        lp.topMargin = dp(10);
         bannerBox.addView(banner, lp);
     }
 
@@ -1094,13 +1098,13 @@ public class MainActivity extends Activity {
         LinearLayout r = new LinearLayout(this);
         r.setOrientation(LinearLayout.HORIZONTAL);
         r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(0, dp(14), 0, dp(14));
-        RowIcon icon = new RowIcon(this, "主题", cSub);
+        r.setPadding(0, dp(11), 0, dp(11));
+        RowIcon icon = new RowIcon(this, "主题", blend(cText, cSub, 0.35f));
         LinearLayout.LayoutParams iconLp =
-                new LinearLayout.LayoutParams(dp(24), dp(24));
-        iconLp.rightMargin = dp(14);
+                new LinearLayout.LayoutParams(dp(22), dp(22));
+        iconLp.rightMargin = dp(12);
         r.addView(icon, iconLp);
-        r.addView(text("强调色", 16, cText, false),
+        r.addView(text("强调色", 15, cText, false),
                 new LinearLayout.LayoutParams(0,
                         ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         for (int i = 0; i < ACCENT_PRESETS.length; i++) {
@@ -1116,7 +1120,7 @@ public class MainActivity extends Activity {
             dot.setBackground(d);
             dot.setContentDescription("强调色" + ACCENT_NAMES[i]);
             LinearLayout.LayoutParams lp =
-                    new LinearLayout.LayoutParams(dp(28), dp(28));
+                    new LinearLayout.LayoutParams(dp(26), dp(26));
             lp.leftMargin = dp(8);
             dot.setLayoutParams(lp);
             dot.setOnClickListener(new View.OnClickListener() {
@@ -1162,9 +1166,9 @@ public class MainActivity extends Activity {
         return t;
     }
 
-    /** 页面风格决定卡片圆角：MIUIX 24 / Material3 28 / COUI 16 */
+    /** 页面风格决定卡片圆角：MIUIX 20 / Material3 24 / COUI 14 */
     private int cardR() {
-        return dp(styleIdx == 1 ? 28 : styleIdx == 2 ? 16 : 24);
+        return dp(styleIdx == 1 ? 24 : styleIdx == 2 ? 14 : 20);
     }
 
     private GradientDrawable round(int color, int radius) {
@@ -1179,7 +1183,7 @@ public class MainActivity extends Activity {
             PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
             return pi.versionName;
         } catch (Throwable t) {
-            return "4.73";
+            return "4.74";
         }
     }
 
@@ -1188,7 +1192,7 @@ public class MainActivity extends Activity {
             PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
             return pi.versionCode;
         } catch (Throwable t) {
-            return 85;
+            return 86;
         }
     }
 
@@ -1240,15 +1244,19 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** 底部导航线条图标：首页房子 / 应用四宫格 / 拓展拼图块 / 设置齿轮 */
+    /** 底部导航实心图标：首页房子 / 应用四宫格 / 拓展拼图块 / 设置齿轮 */
     private static class NavIcon extends View {
         private final int kind;
+        private final int color;
+        private final int hole;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-        NavIcon(Context ctx, int kind, int color) {
+        NavIcon(Context ctx, int kind, int color, int hole) {
             super(ctx);
             this.kind = kind;
-            paint.setStyle(Paint.Style.STROKE);
+            this.color = color;
+            this.hole = hole;
+            paint.setStyle(Paint.Style.FILL);
             paint.setStrokeCap(Paint.Cap.ROUND);
             paint.setStrokeJoin(Paint.Join.ROUND);
             paint.setColor(color);
@@ -1258,16 +1266,20 @@ public class MainActivity extends Activity {
         protected void onDraw(Canvas c) {
             float w = getWidth(), h = getHeight();
             float u = Math.min(w, h) / 24f;
-            paint.setStrokeWidth(1.9f * u);
             Path p = new Path();
             switch (kind) {
-                case TAB_APPS: // 四宫格
-                    rect(p, 4, 4, 10.5f, 10.5f, u);
-                    rect(p, 13.5f, 4, 20, 10.5f, u);
-                    rect(p, 4, 13.5f, 10.5f, 20, u);
-                    rect(p, 13.5f, 13.5f, 20, 20, u);
-                    break;
-                case TAB_EXTRA: // 拼图块（方块+凸起圆钮）
+                case TAB_APPS: // 四宫格实心圆角块
+                    paint.setStyle(Paint.Style.FILL);
+                    c.drawRoundRect(4 * u, 4 * u, 10.5f * u, 10.5f * u,
+                            2 * u, 2 * u, paint);
+                    c.drawRoundRect(13.5f * u, 4 * u, 20 * u, 10.5f * u,
+                            2 * u, 2 * u, paint);
+                    c.drawRoundRect(4 * u, 13.5f * u, 10.5f * u, 20 * u,
+                            2 * u, 2 * u, paint);
+                    c.drawRoundRect(13.5f * u, 13.5f * u, 20 * u, 20 * u,
+                            2 * u, 2 * u, paint);
+                    return;
+                case TAB_EXTRA: // 拼图块实心（方块+凸起圆钮）
                     p.moveTo(5 * u, 20 * u);
                     p.lineTo(5 * u, 9 * u);
                     p.lineTo(9 * u, 9 * u);
@@ -1276,36 +1288,40 @@ public class MainActivity extends Activity {
                     p.lineTo(19 * u, 20 * u);
                     p.close();
                     break;
-                case TAB_SETTINGS: // 齿轮
-                    c.drawCircle(12 * u, 12 * u, 3.2f * u, paint);
+                case TAB_SETTINGS: // 齿轮实心：粗齿+实心盘+中心孔
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(3.4f * u);
                     for (int i = 0; i < 8; i++) {
                         double a = Math.PI / 4 * i;
-                        float x1 = 12 * u + (float) Math.cos(a) * 5.6f * u;
-                        float y1 = 12 * u + (float) Math.sin(a) * 5.6f * u;
-                        float x2 = 12 * u + (float) Math.cos(a) * 8.6f * u;
-                        float y2 = 12 * u + (float) Math.sin(a) * 8.6f * u;
+                        float x1 = 12 * u + (float) Math.cos(a) * 5.2f * u;
+                        float y1 = 12 * u + (float) Math.sin(a) * 5.2f * u;
+                        float x2 = 12 * u + (float) Math.cos(a) * 8.4f * u;
+                        float y2 = 12 * u + (float) Math.sin(a) * 8.4f * u;
                         c.drawLine(x1, y1, x2, y2, paint);
                     }
+                    paint.setStyle(Paint.Style.FILL);
+                    c.drawCircle(12 * u, 12 * u, 6 * u, paint);
+                    paint.setColor(hole);
+                    c.drawCircle(12 * u, 12 * u, 2.6f * u, paint);
+                    paint.setColor(color);
                     return;
-                default: // 首页房子
-                    p.moveTo(4 * u, 11 * u);
-                    p.lineTo(12 * u, 4 * u);
-                    p.lineTo(20 * u, 11 * u);
-                    p.moveTo(6.5f * u, 9.5f * u);
-                    p.lineTo(6.5f * u, 20 * u);
-                    p.lineTo(17.5f * u, 20 * u);
-                    p.lineTo(17.5f * u, 9.5f * u);
-                    break;
+                default: // 首页房子实心，门洞用底色挖出
+                    p.moveTo(12 * u, 3.5f * u);
+                    p.lineTo(20.5f * u, 11 * u);
+                    p.lineTo(18.5f * u, 11 * u);
+                    p.lineTo(18.5f * u, 20 * u);
+                    p.lineTo(5.5f * u, 20 * u);
+                    p.lineTo(5.5f * u, 11 * u);
+                    p.lineTo(3.5f * u, 11 * u);
+                    p.close();
+                    c.drawPath(p, paint);
+                    paint.setColor(hole);
+                    c.drawRoundRect(10 * u, 14 * u, 14 * u, 20 * u,
+                            1.6f * u, 1.6f * u, paint);
+                    paint.setColor(color);
+                    return;
             }
             c.drawPath(p, paint);
-        }
-
-        private void rect(Path p, float l, float t, float r, float b, float u) {
-            p.moveTo(l * u, t * u);
-            p.lineTo(r * u, t * u);
-            p.lineTo(r * u, b * u);
-            p.lineTo(l * u, b * u);
-            p.close();
         }
     }
 
@@ -1327,7 +1343,7 @@ public class MainActivity extends Activity {
         protected void onDraw(Canvas c) {
             float w = getWidth(), h = getHeight();
             float u = Math.min(w, h) / 24f;
-            paint.setStrokeWidth(1.8f * u);
+            paint.setStrokeWidth(1.5f * u);
             Path p = new Path();
             if (label.contains("更新")) { // 循环箭头
                 p.arcTo(5 * u, 5 * u, 19 * u, 19 * u, -60, 300, false);
