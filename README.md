@@ -6,7 +6,7 @@
 每个 App 一套独立的 hook 策略，单条规则异常不影响其它 App。
 
 - 包名：`com.luoyu.adclear`
-- 当前版本：**4.67**（versionCode 79）
+- 当前版本：**4.68**（versionCode 80）
 - 运行环境：需要支持 libxposed 现代 API 102 的 LSPosed（4.29 起从旧版 API 82 迁移）
 - 架构：libxposed `XposedModule.onPackageReady` 入口 + 规则注册表，模块元数据在 `META-INF/xposed/`
 
@@ -17,7 +17,7 @@
 | App | 包名 | 状态 | 处理方式 |
 |---|---|---|---|
 | 雷速体育 | `com.leisu.sports` | ✅ 可用 | 开屏 + 插屏 + 详情页原生广告卡片 |
-| 丰巢管家 | `com.fcbox.hivebox` | ⚠️ 4.65 保守加层待真机验证（4.57 后开屏广告回来） | 6.1.0 梆梆加固+自有聚合/DSP 直客（无第三方 SDK）；4.57 撤 Fragment 展示层/直跳主页/SDK 层/同步失败回调；4.65 修安装记账失效点（两层分别记账重试）、窄拦截扩到热启动预加载/DSP 代理/数据源 + 缓存直显入口、跳过键全局 onResume 确切类名加固；首页横幅靠 XBanner 列表过滤 |
+| 丰巢管家 | `com.fcbox.hivebox` | ⚠️ 4.68 修入口判定待真机验证（4.65 日志实锤窄拦截0入口） | 6.1.0 梆梆加固+自有聚合/DSP 直客（无第三方 SDK）；4.57 撤 Fragment 展示层/直跳主页/SDK 层/同步失败回调；4.65 修安装记账失效点（两层分别记账重试）、窄拦截扩到热启动预加载/DSP 代理/数据源 + 缓存直显入口、跳过键全局 onResume 确切类名加固；首页横幅靠 XBanner 列表过滤 |
 | 酷安 | `com.coolapk.market` | ✅ 可用 | 易盾加固，走 SDK 层拦截（穿山甲 / Sigmob） |
 | 菜鸟 | `com.cainiao.wireless` | ✅ 开屏 | SDK 层拦截（穿山甲 / 优量汇 / 美数 / UBIX / 优酷泛钛）+ 开屏决策层三路报空（RTB / 阿里妈妈自渲染）+ 缓存预览禁用 + AdsActivity 兜底 |
 | 铁路12306 | `com.MobileTicket` | ✅ 规则已接入 | 梆加固，倍孜 BeiZi 开屏 SDK 层拦截 |
