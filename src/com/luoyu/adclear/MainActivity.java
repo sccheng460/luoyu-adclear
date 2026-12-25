@@ -27,6 +27,7 @@ import java.util.List;
 
 /**
  * AdPass —— 主界面（落雨和念念共创，原落雨去广告）
+ * 4.70 修底部导航对齐（四等分、图标文字显式居中、顶部分隔线）。
  * 4.69 改版：ViPass 风格——大标题+副标题、绿色状态大卡（右侧对勾圆环装饰）、
  * 双统计小卡、分组白卡列表、底部导航四页（首页/应用/拓展/设置）。
  * 数据全真：适配数来自规则注册表、已启用/本机安装来自 Config 与 PackageManager；
@@ -102,11 +103,28 @@ public class MainActivity extends Activity {
         root.addView(pageBox, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
+        // 底部导航：顶部分隔线 + 四等分格；root fitsSystemWindows
+        // 已把系统导航栏安全区垫在外层，navBox 再留底部内边距。
+        LinearLayout navWrap = new LinearLayout(this);
+        navWrap.setOrientation(LinearLayout.VERTICAL);
+        navWrap.setBackgroundColor(CARD);
+
+        View divider = new View(this);
+        divider.setBackgroundColor(0xFFE3E6EA);
+        navWrap.addView(divider, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1))));
+
         navBox = new LinearLayout(this);
         navBox.setOrientation(LinearLayout.HORIZONTAL);
+        navBox.setWeightSum(4f);
         navBox.setBackgroundColor(CARD);
-        navBox.setPadding(dp(8), dp(8), dp(8), dp(10));
-        root.addView(navBox, new LinearLayout.LayoutParams(
+        // 左右不留边距，四格才是真正的屏幕四等分
+        navBox.setPadding(0, dp(6), 0, dp(10));
+        navWrap.addView(navBox, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        root.addView(navWrap, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
         return root;
@@ -155,23 +173,39 @@ public class MainActivity extends Activity {
             boolean sel = tab == i;
             LinearLayout item = new LinearLayout(this);
             item.setOrientation(LinearLayout.VERTICAL);
-            item.setGravity(Gravity.CENTER);
+            item.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.CENTER_VERTICAL);
             item.setPadding(0, dp(4), 0, dp(2));
+            item.setMinimumHeight(dp(52));
+            item.setClickable(true);
+            item.setFocusable(true);
+            item.setContentDescription(labels[i]);
 
+            // 图标与文字都显式居中，不靠父容器 gravity 兜底
+            // （4.69 真机上标签贴格子左侧、与图标错位）
             NavIcon icon = new NavIcon(this, i, sel ? TEXT : NAV_OFF);
-            item.addView(icon, new LinearLayout.LayoutParams(dp(26), dp(26)));
+            LinearLayout.LayoutParams iconLp =
+                    new LinearLayout.LayoutParams(dp(24), dp(24));
+            iconLp.gravity = Gravity.CENTER_HORIZONTAL;
+            item.addView(icon, iconLp);
 
             TextView label = text(labels[i], 12, sel ? TEXT : NAV_OFF, sel);
+            label.setGravity(Gravity.CENTER);
+            label.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+            label.setTypeface(sel ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
             label.setPadding(0, dp(3), 0, 0);
-            item.addView(label);
+            LinearLayout.LayoutParams labelLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            labelLp.gravity = Gravity.CENTER_HORIZONTAL;
+            item.addView(label, labelLp);
 
             item.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
                     if (tab != idx) showTab(idx);
                 }
             });
-            navBox.addView(item, new LinearLayout.LayoutParams(0,
-                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            // 宽度 0 + weight 1 + weightSum 4：四格严格等宽
+            navBox.addView(item, new LinearLayout.LayoutParams(0, dp(56), 1f));
         }
     }
 
@@ -705,7 +739,7 @@ public class MainActivity extends Activity {
             PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
             return pi.versionName;
         } catch (Throwable t) {
-            return "4.69";
+            return "4.70";
         }
     }
 
@@ -714,7 +748,7 @@ public class MainActivity extends Activity {
             PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
             return pi.versionCode;
         } catch (Throwable t) {
-            return 81;
+            return 82;
         }
     }
 

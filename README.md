@@ -6,7 +6,7 @@
 每个 App 一套独立的 hook 策略，单条规则异常不影响其它 App。
 
 - 包名：`com.luoyu.adclear`
-- 当前版本：**4.69**（versionCode 81），4.69 界面改版 ViPass 风格（大标题+绿色状态大卡+双统计卡+分组白卡+底部导航四页），规则不动
+- 当前版本：**4.70**（versionCode 82），4.70 修底部导航栏对齐（四等分格、图标文字居中、选中同色加粗、顶部分隔线），规则不动；4.69 界面改版 ViPass 风格
 - 运行环境：需要支持 libxposed 现代 API 102 的 LSPosed（4.29 起从旧版 API 82 迁移）
 - 架构：libxposed `XposedModule.onPackageReady` 入口 + 规则注册表，模块元数据在 `META-INF/xposed/`
 
