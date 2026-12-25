@@ -27,6 +27,7 @@ import java.util.List;
 
 /**
  * AdPass —— 主界面（落雨和念念共创，原落雨去广告）
+ * 4.71 按 ViPass 1.4.2 实测参数微调（Miuix 风格：底色/绿卡色/间距/导航高度）。
  * 4.70 修底部导航对齐（四等分、图标文字显式居中、顶部分隔线）。
  * 4.69 改版：ViPass 风格——大标题+副标题、绿色状态大卡（右侧对勾圆环装饰）、
  * 双统计小卡、分组白卡列表、底部导航四页（首页/应用/拓展/设置）。
@@ -36,18 +37,18 @@ import java.util.List;
  */
 public class MainActivity extends Activity {
 
-    private static final int BG = 0xFFF2F3F5;        // 浅灰底
+    private static final int BG = 0xFFF7F7F7;        // 浅灰底
     private static final int CARD = 0xFFFFFFFF;      // 白卡
-    private static final int TEXT = 0xFF14171A;      // 近黑
-    private static final int SUB = 0xFF8A8F98;       // 灰
+    private static final int TEXT = 0xFF000000;      // 近黑
+    private static final int SUB = 0xFF999999;       // 灰
     private static final int FAINT = 0xFFB9BEC6;     // 未安装灰显
     private static final int GREEN = 0xFF2FA84F;     // 激活绿
     private static final int GREEN_DARK = 0xFF1E7A38;
-    private static final int GREEN_BG = 0xFFDDF3D5;  // 状态大卡浅绿
-    private static final int GREEN_BG2 = 0xFFC9EFC0;
+    private static final int GREEN_BG = 0xFFDEFAE4;  // 状态大卡浅绿
+    private static final int GREEN_BG2 = 0xFFD2F5DC;
     private static final int PILL_BG = 0xFFE7F6E9;  // 胶囊浅绿底
     private static final int DIVIDER = 0xFFEFF0F2;
-    private static final int NAV_OFF = 0xFF9AA0A8;
+    private static final int NAV_OFF = 0xFF8C8C8C;
 
     private static final int TAB_HOME = 0;
     private static final int TAB_APPS = 1;
@@ -119,7 +120,7 @@ public class MainActivity extends Activity {
         navBox.setWeightSum(4f);
         navBox.setBackgroundColor(CARD);
         // 左右不留边距，四格才是真正的屏幕四等分
-        navBox.setPadding(0, dp(6), 0, dp(10));
+        navBox.setPadding(0, dp(8), 0, dp(12));
         navWrap.addView(navBox, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -142,7 +143,7 @@ public class MainActivity extends Activity {
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setClipChildren(false);
-        page.setPadding(dp(20), dp(30), dp(20), dp(28));
+        page.setPadding(dp(16), dp(24), dp(16), dp(28));
         scroll.addView(page);
         pageBox.addView(scroll, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -175,7 +176,7 @@ public class MainActivity extends Activity {
             item.setOrientation(LinearLayout.VERTICAL);
             item.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.CENTER_VERTICAL);
             item.setPadding(0, dp(4), 0, dp(2));
-            item.setMinimumHeight(dp(52));
+            item.setMinimumHeight(dp(60));
             item.setClickable(true);
             item.setFocusable(true);
             item.setContentDescription(labels[i]);
@@ -184,7 +185,7 @@ public class MainActivity extends Activity {
             // （4.69 真机上标签贴格子左侧、与图标错位）
             NavIcon icon = new NavIcon(this, i, sel ? TEXT : NAV_OFF);
             LinearLayout.LayoutParams iconLp =
-                    new LinearLayout.LayoutParams(dp(24), dp(24));
+                    new LinearLayout.LayoutParams(dp(26), dp(26));
             iconLp.gravity = Gravity.CENTER_HORIZONTAL;
             item.addView(icon, iconLp);
 
@@ -192,7 +193,7 @@ public class MainActivity extends Activity {
             label.setGravity(Gravity.CENTER);
             label.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
             label.setTypeface(sel ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
-            label.setPadding(0, dp(3), 0, 0);
+            label.setPadding(0, dp(4), 0, 0);
             LinearLayout.LayoutParams labelLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -205,21 +206,21 @@ public class MainActivity extends Activity {
                 }
             });
             // 宽度 0 + weight 1 + weightSum 4：四格严格等宽
-            navBox.addView(item, new LinearLayout.LayoutParams(0, dp(56), 1f));
+            navBox.addView(item, new LinearLayout.LayoutParams(0, dp(64), 1f));
         }
     }
 
     /** 大标题 + 副标题（左对齐） */
     private void addTitle(LinearLayout page, String title, String sub) {
-        page.addView(text(title, 42, TEXT, true));
-        TextView s = text(sub, 16, SUB, false);
-        s.setPadding(dp(2), dp(6), 0, 0);
+        page.addView(text(title, 40, TEXT, true));
+        TextView s = text(sub, 15, SUB, false);
+        s.setPadding(dp(2), dp(4), 0, 0);
         page.addView(s);
     }
 
     private void addGroupTitle(LinearLayout page, String title) {
         TextView t = text(title, 17, TEXT, true);
-        t.setPadding(dp(4), dp(26), dp(4), dp(12));
+        t.setPadding(dp(6), dp(24), dp(6), dp(10));
         page.addView(t);
     }
 
@@ -261,13 +262,13 @@ public class MainActivity extends Activity {
         GradientDrawable bg = new GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
                 new int[]{GREEN_BG, GREEN_BG2});
-        bg.setCornerRadius(dp(26));
+        bg.setCornerRadius(dp(24));
         card.setBackground(bg);
         card.setClipChildren(false);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(26);
+        lp.topMargin = dp(20);
         card.setLayoutParams(lp);
 
         CheckRing ring = new CheckRing(this);
@@ -278,7 +279,7 @@ public class MainActivity extends Activity {
 
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
-        texts.setPadding(dp(22), dp(20), dp(22), dp(20));
+        texts.setPadding(dp(20), dp(22), dp(20), dp(22));
         texts.addView(text("规则就绪", 30, TEXT, true));
         TextView ver = text("版本：" + versionName()
                 + " (" + versionCode() + ")", 16, 0xFF3D4A3F, false);
@@ -300,14 +301,14 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(14);
+        lp.topMargin = dp(12);
         row.setLayoutParams(lp);
 
         row.addView(statCard("适配应用", all.size()),
                 new LinearLayout.LayoutParams(0,
                         ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         View gap = new View(this);
-        row.addView(gap, new LinearLayout.LayoutParams(dp(14), 1));
+        row.addView(gap, new LinearLayout.LayoutParams(dp(12), 1));
         row.addView(statCard("已启用", enabledCount()),
                 new LinearLayout.LayoutParams(0,
                         ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -318,7 +319,7 @@ public class MainActivity extends Activity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(round(CARD, dp(24)));
-        card.setPadding(dp(20), dp(18), dp(20), dp(18));
+        card.setPadding(dp(18), dp(16), dp(18), dp(16));
         if (Build.VERSION.SDK_INT >= 21) card.setElevation(dp(1));
 
         LinearLayout head = new LinearLayout(this);
@@ -330,7 +331,7 @@ public class MainActivity extends Activity {
         head.addView(text(label, 15, SUB, false));
         card.addView(head);
 
-        TextView num = text(String.valueOf(value), 40, TEXT, true);
+        TextView num = text(String.valueOf(value), 36, TEXT, true);
         num.setPadding(0, dp(8), 0, 0);
         card.addView(num);
         return card;
@@ -364,7 +365,7 @@ public class MainActivity extends Activity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(round(CARD, dp(24)));
-        card.setPadding(dp(16), dp(16), dp(16), dp(16));
+        card.setPadding(dp(18), dp(18), dp(18), dp(18));
         if (Build.VERSION.SDK_INT >= 21) card.setElevation(dp(1));
 
         LinearLayout top = new LinearLayout(this);
@@ -433,7 +434,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = dp(12);
+        lp.bottomMargin = dp(10);
         card.setLayoutParams(lp);
         return card;
     }
@@ -567,7 +568,7 @@ public class MainActivity extends Activity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(round(CARD, dp(24)));
-        card.setPadding(dp(20), dp(6), dp(20), dp(6));
+        card.setPadding(dp(18), dp(4), dp(18), dp(4));
         if (Build.VERSION.SDK_INT >= 21) card.setElevation(dp(1));
         return card;
     }
@@ -596,7 +597,7 @@ public class MainActivity extends Activity {
         LinearLayout r = new LinearLayout(this);
         r.setOrientation(LinearLayout.HORIZONTAL);
         r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(0, dp(16), 0, dp(16));
+        r.setPadding(0, dp(18), 0, dp(18));
 
         RowIcon icon = new RowIcon(this, label);
         LinearLayout.LayoutParams iconLp =
@@ -739,7 +740,7 @@ public class MainActivity extends Activity {
             PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
             return pi.versionName;
         } catch (Throwable t) {
-            return "4.70";
+            return "4.71";
         }
     }
 
