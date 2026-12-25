@@ -30,10 +30,10 @@ public final class RuleRegistry {
         // RULES.add(new ZhongGuoYiDongRule()); // 中国移动已停用（2026-12-13 反注入进程自杀闪退，用户放弃，源码保留不注册）
         // RULES.add(new Mu3icRule());   // com.robb3n.mu3ic    Mu3ic
         RULES.add(new DoubanRule());
-        RULES.add(new HongGuoRule());     // com.phoenix.read 红果免费短剧（信息流 FeedDrawAdManager 窄拦截，不碰激励/金币）      // com.douban.frodo 豆瓣（易盾加固，AdDataManager 总闸签名拦截+SDK 层+跳过键兜底）
+        RULES.add(new HongGuoRule());
+        RULES.add(new XiaoHongShuRule()); // com.xingin.xhs 小红书（保存图片不加帖子水印，不绕付费不碰账号）     // com.phoenix.read 红果免费短剧（信息流 FeedDrawAdManager 窄拦截，不碰激励/金币）      // com.douban.frodo 豆瓣（易盾加固，AdDataManager 总闸签名拦截+SDK 层+跳过键兜底）
 
         // ===== 待接入示例（复制 LeiSuRule 改包名与方法名后打开）=====
-        // RULES.add(new XhsRule());
         // RULES.add(new BiliRule());
         // RULES.add(new ZhihuRule());
     }

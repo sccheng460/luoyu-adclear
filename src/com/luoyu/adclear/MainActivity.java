@@ -30,6 +30,7 @@ import java.util.List;
 
 /**
  * AdPass —— 主界面（落雨和念念共创，原落雨去广告）
+ * 4.73 应用详情页（ViPass 风格）+ 页面风格三档（MIUIX/Material 3 Expressive/COUI）+ 小红书去水印。
  * 4.72 主题设置：莫奈动态取色（Android 12+ 系统色，低版本回退预设）、
  * 浅色/深色/跟随系统、强调色预设、界面缩放，全界面走主题变量重绘，
  * 设置持久化 SharedPreferences（luoyu_theme）。
@@ -52,12 +53,16 @@ public class MainActivity extends Activity {
             0xFF2FA84F, 0xFF2F7DE1, 0xFF7B5CD6,
             0xFFE07B24, 0xFFE14B7A, 0xFF0E9594};
     private static final String[] SCALE_NAMES = {"小", "标准", "大", "特大"};
+    // 4.73 页面风格三档（近似实现，不抄 ViPass 代码）
+    private static final String[] STYLE_NAMES =
+            {"MIUIX", "Material 3 Expressive", "COUI"};
     private static final float[] SCALE_VALUES = {0.9f, 1.0f, 1.1f, 1.2f};
 
     private int themeMode;      // 0 跟随系统 / 1 浅色 / 2 深色
     private boolean monet;      // 莫奈动态取色
     private int accentIdx;
     private int scaleIdx;
+    private int styleIdx; // 0 MIUIX / 1 Material3 / 2 COUI
     private boolean dark;
     private float uiScale = 1f;
 
@@ -77,6 +82,7 @@ public class MainActivity extends Activity {
     private LinearLayout bannerBox;
     private int tab = TAB_HOME;
     private int expanded = -1;
+    private int detailIndex = -1;
 
     // 更新横幅状态（跨页保留，切回首页重绘）
     private String updVersion;
@@ -141,6 +147,21 @@ public class MainActivity extends Activity {
         navBox.setBackgroundColor(cCard);
         // 左右不留边距，四格才是真正的屏幕四等分
         navBox.setPadding(0, dp(8), 0, dp(12));
+        if (styleIdx == 2) {
+            // COUI：悬浮圆角导航条
+            navWrap.setBackgroundColor(cBg);
+            divider.setVisibility(View.GONE);
+            navBox.setBackground(round(cCard, dp(28)));
+            LinearLayout.LayoutParams navLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            navLp.setMargins(dp(14), dp(4), dp(14), dp(10));
+            navWrap.addView(navBox, navLp);
+            root.addView(navWrap, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
+            return root;
+        }
         navWrap.addView(navBox, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -200,6 +221,10 @@ public class MainActivity extends Activity {
             item.setClickable(true);
             item.setFocusable(true);
             item.setContentDescription(labels[i]);
+            if (styleIdx == 1 && sel) {
+                // Material 3：选中项胶囊指示器
+                item.setBackground(round(cPillBg, dp(999)));
+            }
 
             // 图标与文字都显式居中，不靠父容器 gravity 兜底
             // （4.69 真机上标签贴格子左侧、与图标错位）
@@ -239,7 +264,9 @@ public class MainActivity extends Activity {
     }
 
     private void addGroupTitle(LinearLayout page, String title) {
-        TextView t = text(title, 17, cText, true);
+        int size = styleIdx == 1 ? 15 : styleIdx == 2 ? 14 : 17;
+        int color = styleIdx == 1 ? cAccentDark : styleIdx == 2 ? cSub : cText;
+        TextView t = text(title, size, color, true);
         t.setPadding(dp(6), dp(24), dp(6), dp(10));
         page.addView(t);
     }
@@ -282,7 +309,7 @@ public class MainActivity extends Activity {
         GradientDrawable bg = new GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
                 new int[]{cAccentBg, cAccentBg2});
-        bg.setCornerRadius(dp(24));
+        bg.setCornerRadius(cardR());
         card.setBackground(bg);
         card.setClipChildren(false);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -338,7 +365,7 @@ public class MainActivity extends Activity {
     private View statCard(String label, int value) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(round(cCard, dp(24)));
+        card.setBackground(round(cCard, cardR()));
         card.setPadding(dp(18), dp(16), dp(18), dp(16));
         if (Build.VERSION.SDK_INT >= 21) card.setElevation(dp(1));
 
@@ -384,7 +411,7 @@ public class MainActivity extends Activity {
 
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(round(cCard, dp(24)));
+        card.setBackground(round(cCard, cardR()));
         card.setPadding(dp(18), dp(18), dp(18), dp(18));
         if (Build.VERSION.SDK_INT >= 21) card.setElevation(dp(1));
 
@@ -446,8 +473,7 @@ public class MainActivity extends Activity {
 
         card.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
-                expanded = open ? -1 : index;
-                fillList();
+                showDetail(index);
             }
         });
 
@@ -518,6 +544,173 @@ public class MainActivity extends Activity {
         return nl >= 0 ? d.substring(0, nl) : d;
     }
 
+    // ------------------------------------------------------------- 应用详情
+
+    @Override
+    public void onBackPressed() {
+        if (detailIndex >= 0) {
+            detailIndex = -1;
+            showTab(TAB_APPS);
+        } else {
+            super.onBackPressed();
+        }
+    }
+
+    /** ViPass 截图风格详情：返回圆钮+标题、应用卡、启用开关卡、功能说明卡 */
+    private void showDetail(final int index) {
+        detailIndex = index;
+        final AppEntry e = all.get(index);
+        final boolean enabled = e.installed
+                && Config.isEnabled(this, e.packageName);
+        pageBox.removeAllViews();
+        listBox = null;
+        bannerBox = null;
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(cBg);
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(dp(16), dp(24), dp(16), dp(28));
+        scroll.addView(page);
+        pageBox.addView(scroll, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView back = text("\u2190", 20, cText, true);
+        back.setGravity(Gravity.CENTER);
+        back.setBackground(round(cCard, dp(999)));
+        back.setContentDescription("返回");
+        LinearLayout.LayoutParams backLp =
+                new LinearLayout.LayoutParams(dp(48), dp(48));
+        backLp.rightMargin = dp(14);
+        back.setLayoutParams(backLp);
+        back.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                detailIndex = -1;
+                showTab(TAB_APPS);
+            }
+        });
+        head.addView(back);
+        head.addView(text("应用详情", 28, cText, true));
+        page.addView(head);
+
+        // 应用卡
+        LinearLayout appCard = new LinearLayout(this);
+        appCard.setOrientation(LinearLayout.HORIZONTAL);
+        appCard.setGravity(Gravity.CENTER_VERTICAL);
+        appCard.setBackground(round(cCard, cardR()));
+        appCard.setPadding(dp(20), dp(20), dp(20), dp(20));
+        if (Build.VERSION.SDK_INT >= 21) appCard.setElevation(dp(1));
+        LinearLayout.LayoutParams acLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        acLp.topMargin = dp(22);
+        appCard.setLayoutParams(acLp);
+        appCard.addView(buildAppIcon(e));
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.addView(text(e.displayName, 24,
+                e.installed ? cText : cSub, true));
+        TextView pkg = text(e.packageName, 14, cSub, false);
+        pkg.setPadding(0, dp(4), 0, 0);
+        texts.addView(pkg);
+        TextView ver = text(e.installed ? e.installedVersion : "未安装",
+                14, cSub, false);
+        ver.setPadding(0, dp(2), 0, 0);
+        texts.addView(ver);
+        appCard.addView(texts, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        page.addView(appCard);
+
+        // 启用模块开关卡
+        LinearLayout swCard = new LinearLayout(this);
+        swCard.setOrientation(LinearLayout.HORIZONTAL);
+        swCard.setGravity(Gravity.CENTER_VERTICAL);
+        swCard.setBackground(round(cCard, cardR()));
+        swCard.setPadding(dp(20), dp(18), dp(20), dp(18));
+        if (Build.VERSION.SDK_INT >= 21) swCard.setElevation(dp(1));
+        LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        swLp.topMargin = dp(14);
+        swCard.setLayoutParams(swLp);
+        NavIcon puzzle = new NavIcon(this, TAB_EXTRA, cAccentDark);
+        puzzle.setBackground(round(cPillBg, dp(14)));
+        puzzle.setPadding(dp(10), dp(10), dp(10), dp(10));
+        LinearLayout.LayoutParams pzLp =
+                new LinearLayout.LayoutParams(dp(48), dp(48));
+        pzLp.rightMargin = dp(14);
+        puzzle.setLayoutParams(pzLp);
+        swCard.addView(puzzle);
+        LinearLayout swTexts = new LinearLayout(this);
+        swTexts.setOrientation(LinearLayout.VERTICAL);
+        swTexts.addView(text("启用模块", 17, cText, false));
+        TextView swSub = text("修改后请重新打开目标应用", 13, cSub, false);
+        swSub.setPadding(0, dp(3), 0, 0);
+        swTexts.addView(swSub);
+        swCard.addView(swTexts, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        swCard.addView(buildSwitch(enabled, e.installed,
+                new View.OnClickListener() {
+                    public void onClick(View v) {
+                        if (!e.installed) return;
+                        Config.setEnabled(MainActivity.this,
+                                e.packageName, !enabled);
+                        Toast.makeText(MainActivity.this,
+                                e.displayName + (!enabled ? " 已启用" : " 已停用")
+                                        + "，重启该应用生效",
+                                Toast.LENGTH_SHORT).show();
+                        showDetail(index);
+                    }
+                }));
+        page.addView(swCard);
+
+        // 功能说明
+        addGroupTitle(page, "功能说明");
+        LinearLayout descCard = new LinearLayout(this);
+        descCard.setOrientation(LinearLayout.VERTICAL);
+        descCard.setBackground(round(cCard, cardR()));
+        descCard.setPadding(dp(20), dp(18), dp(20), dp(18));
+        if (Build.VERSION.SDK_INT >= 21) descCard.setElevation(dp(1));
+        TextView desc = text(e.detail, 15, cText, false);
+        desc.setLineSpacing(dp(5), 1f);
+        descCard.addView(desc);
+        page.addView(descCard);
+        buildNav();
+    }
+
+    /** 开关：Material3 大胶囊带勾/叉，COUI 小一号，MIUIX 标准 */
+    private View buildSwitch(boolean on, boolean clickable,
+                             View.OnClickListener click) {
+        int w = styleIdx == 1 ? 64 : styleIdx == 2 ? 52 : 58;
+        int h = styleIdx == 1 ? 38 : styleIdx == 2 ? 30 : 34;
+        FrameLayout track = new FrameLayout(this);
+        track.setBackground(round(on ? cAccent
+                : blend(cSub, cBg, 0.55f), dp(999)));
+        track.setAlpha(clickable ? 1f : 0.45f);
+        track.setContentDescription(on ? "已启用" : "已停用");
+        TextView thumb = text(styleIdx == 1 ? (on ? "\u2713" : "\u2715") : "",
+                15, on ? cAccentDark : cSub, true);
+        thumb.setGravity(Gravity.CENTER);
+        thumb.setBackground(round(0xFFFFFFFF, dp(999)));
+        int ts = h - 6;
+        FrameLayout.LayoutParams tLp = new FrameLayout.LayoutParams(
+                dp(ts), dp(ts),
+                (on ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
+        tLp.leftMargin = dp(3);
+        tLp.rightMargin = dp(3);
+        track.addView(thumb, tLp);
+        LinearLayout.LayoutParams lp =
+                new LinearLayout.LayoutParams(dp(w), dp(h));
+        lp.leftMargin = dp(12);
+        track.setLayoutParams(lp);
+        if (clickable) track.setOnClickListener(click);
+        return track;
+    }
+
     // ------------------------------------------------------------- 拓展页
 
     private void buildExtraPage(LinearLayout page) {
@@ -552,7 +745,15 @@ public class MainActivity extends Activity {
 
         addGroupTitle(page, "主题");
         LinearLayout theme = groupCard();
-        theme.addView(actionRow("主题模式", MODE_NAMES[themeMode], false,
+        theme.addView(actionRow("页面风格", STYLE_NAMES[styleIdx], false,
+                new View.OnClickListener() {
+                    public void onClick(View v) {
+                        styleIdx = (styleIdx + 1) % STYLE_NAMES.length;
+                        saveTheme();
+                        applyTheme();
+                    }
+                }));
+        theme.addView(actionRow("主题模式", MODE_NAMES[themeMode], true,
                 new View.OnClickListener() {
                     public void onClick(View v) {
                         themeMode = (themeMode + 1) % MODE_NAMES.length;
@@ -623,7 +824,7 @@ public class MainActivity extends Activity {
     private LinearLayout groupCard() {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(round(cCard, dp(24)));
+        card.setBackground(round(cCard, cardR()));
         card.setPadding(dp(18), dp(4), dp(18), dp(4));
         if (Build.VERSION.SDK_INT >= 21) card.setElevation(dp(1));
         return card;
@@ -768,6 +969,7 @@ public class MainActivity extends Activity {
                 .putBoolean("monet", monet)
                 .putInt("accent", accentIdx)
                 .putInt("scale", scaleIdx)
+                .putInt("style", styleIdx)
                 .apply();
     }
 
@@ -785,6 +987,7 @@ public class MainActivity extends Activity {
         monet = sp.getBoolean("monet", false);
         accentIdx = clamp(sp.getInt("accent", 0), ACCENT_PRESETS.length);
         scaleIdx = clamp(sp.getInt("scale", 1), SCALE_VALUES.length);
+        styleIdx = clamp(sp.getInt("style", 0), STYLE_NAMES.length);
         uiScale = SCALE_VALUES[scaleIdx];
 
         boolean sysDark = (getResources().getConfiguration().uiMode
@@ -832,6 +1035,24 @@ public class MainActivity extends Activity {
         cAccentSoft = blend(cAccent, cBg, 0.35f);
         cRing = (cAccent & 0x00FFFFFF) | 0x55000000;
         cOnAccent = luminance(cAccent) > 0.55f ? 0xFF1A1D20 : 0xFFFFFFFF;
+        if (styleIdx == 1 && !dark) {
+            // Material 3 Expressive：莫奈紫调浅底（未开莫奈时默认紫强调）
+            if (!monet && accentIdx == 0) {
+                cAccent = 0xFF6750A4;
+                cAccentDark = 0xFF4F378B;
+                cOnAccent = 0xFFFFFFFF;
+                cPillBg = blend(cAccent, 0xFFFFFFFF, 0.86f);
+                cAccentBg = blend(cAccent, 0xFFFFFFFF, 0.84f);
+                cAccentBg2 = blend(cAccent, 0xFFFFFFFF, 0.76f);
+                cRing = (cAccent & 0x00FFFFFF) | 0x55000000;
+            }
+            cBg = blend(cAccent, 0xFFFFFFFF, 0.94f);
+            cDivider = blend(cAccent, 0xFFFFFFFF, 0.88f);
+        } else if (styleIdx == 2 && !dark) {
+            // COUI：ColorOS 浅灰底、卡片更收敛
+            cBg = 0xFFF2F2F4;
+            cDivider = 0xFFE8E8EB;
+        }
     }
 
     private int clamp(int v, int n) {
@@ -941,6 +1162,11 @@ public class MainActivity extends Activity {
         return t;
     }
 
+    /** 页面风格决定卡片圆角：MIUIX 24 / Material3 28 / COUI 16 */
+    private int cardR() {
+        return dp(styleIdx == 1 ? 28 : styleIdx == 2 ? 16 : 24);
+    }
+
     private GradientDrawable round(int color, int radius) {
         GradientDrawable d = new GradientDrawable();
         d.setColor(color);
@@ -953,7 +1179,7 @@ public class MainActivity extends Activity {
             PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
             return pi.versionName;
         } catch (Throwable t) {
-            return "4.72";
+            return "4.73";
         }
     }
 
@@ -962,7 +1188,7 @@ public class MainActivity extends Activity {
             PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
             return pi.versionCode;
         } catch (Throwable t) {
-            return 84;
+            return 85;
         }
     }
 
