@@ -1,8 +1,12 @@
 package com.luoyu.adclear;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
@@ -12,6 +16,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -22,32 +27,48 @@ import java.util.List;
 
 /**
  * AdPass —— 主界面（落雨和念念共创，原落雨去广告）
- * 4.45 改版：居中头图 + 状态卡 + 支持的应用卡片列表。
+ * 4.69 改版：ViPass 风格——大标题+副标题、绿色状态大卡（右侧对勾圆环装饰）、
+ * 双统计小卡、分组白卡列表、底部导航四页（首页/应用/拓展/设置）。
+ * 数据全真：适配数来自规则注册表、已启用/本机安装来自 Config 与 PackageManager；
+ * 模块进程内检测不到 LSPosed 是否已激活，状态卡不伪造「已激活」。
  * 功能不变：打开自动检查更新横幅、逐应用开关、安装版本显示。
  */
 public class MainActivity extends Activity {
 
-    private static final int BG = 0xFFF3F7F4;        // 浅灰绿底
-    private static final int CARD = 0xFFFFFFFF;
-    private static final int TEXT = 0xFF17352B;
-    private static final int SUB = 0xFF71857B;
-    private static final int FAINT = 0xFFA7B8AF;     // 未安装灰显
-    private static final int ACCENT = 0xFF0D9488;    // 青绿
-    private static final int ACCENT_DARK = 0xFF0B7A6E;
-    private static final int MINT = 0xFFE1F3EA;      // 状态卡 / 胶囊浅底
-    private static final int DIVIDER = 0xFFE7F0EA;
+    private static final int BG = 0xFFF2F3F5;        // 浅灰底
+    private static final int CARD = 0xFFFFFFFF;      // 白卡
+    private static final int TEXT = 0xFF14171A;      // 近黑
+    private static final int SUB = 0xFF8A8F98;       // 灰
+    private static final int FAINT = 0xFFB9BEC6;     // 未安装灰显
+    private static final int GREEN = 0xFF2FA84F;     // 激活绿
+    private static final int GREEN_DARK = 0xFF1E7A38;
+    private static final int GREEN_BG = 0xFFDDF3D5;  // 状态大卡浅绿
+    private static final int GREEN_BG2 = 0xFFC9EFC0;
+    private static final int PILL_BG = 0xFFE7F6E9;  // 胶囊浅绿底
+    private static final int DIVIDER = 0xFFEFF0F2;
+    private static final int NAV_OFF = 0xFF9AA0A8;
+
+    private static final int TAB_HOME = 0;
+    private static final int TAB_APPS = 1;
+    private static final int TAB_EXTRA = 2;
+    private static final int TAB_SETTINGS = 3;
 
     private List<AppEntry> all;
+    private FrameLayout pageBox;
+    private LinearLayout navBox;
     private LinearLayout listBox;
     private LinearLayout bannerBox;
+    private int tab = TAB_HOME;
     private int expanded = -1;
 
-    // 更新横幅状态
+    // 更新横幅状态（跨页保留，切回首页重绘）
     private String updVersion;
     private String updUrl;
     private long updSize;
     private boolean updReady;
     private boolean updFailed;
+    private String bannerLabel;
+    private boolean bannerClickable;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -55,14 +76,14 @@ public class MainActivity extends Activity {
         all = AppEntry.load(this);
         styleBars();
         setContentView(buildRoot());
-        fillList();
+        showTab(TAB_HOME);
         checkUpdate(false);
     }
 
     private void styleBars() {
         Window w = getWindow();
         w.setStatusBarColor(BG);
-        w.setNavigationBarColor(BG);
+        w.setNavigationBarColor(CARD);
         if (Build.VERSION.SDK_INT >= 23) {
             w.getDecorView().setSystemUiVisibility(
                     View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
@@ -72,240 +93,229 @@ public class MainActivity extends Activity {
     // ------------------------------------------------------------- 骨架
 
     private View buildRoot() {
-        ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(BG);
-        scroll.setFitsSystemWindows(true);
-
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(20), dp(36), dp(20), dp(28));
-        scroll.addView(root);
+        root.setBackgroundColor(BG);
+        root.setFitsSystemWindows(true);
 
-        root.addView(buildHeader());
-        root.addView(buildStatusCard());
+        pageBox = new FrameLayout(this);
+        root.addView(pageBox, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        navBox = new LinearLayout(this);
+        navBox.setOrientation(LinearLayout.HORIZONTAL);
+        navBox.setBackgroundColor(CARD);
+        navBox.setPadding(dp(8), dp(8), dp(8), dp(10));
+        root.addView(navBox, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        return root;
+    }
+
+    private void showTab(int t) {
+        tab = t;
+        pageBox.removeAllViews();
+        listBox = null;
+        bannerBox = null;
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(BG);
+        scroll.setClipChildren(false);
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setClipChildren(false);
+        page.setPadding(dp(20), dp(30), dp(20), dp(28));
+        scroll.addView(page);
+        pageBox.addView(scroll, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+
+        switch (t) {
+            case TAB_APPS:
+                buildAppsPage(page);
+                break;
+            case TAB_EXTRA:
+                buildExtraPage(page);
+                break;
+            case TAB_SETTINGS:
+                buildSettingsPage(page);
+                break;
+            default:
+                buildHomePage(page);
+                break;
+        }
+        buildNav();
+    }
+
+    private void buildNav() {
+        navBox.removeAllViews();
+        String[] labels = {"首页", "应用", "拓展", "设置"};
+        for (int i = 0; i < labels.length; i++) {
+            final int idx = i;
+            boolean sel = tab == i;
+            LinearLayout item = new LinearLayout(this);
+            item.setOrientation(LinearLayout.VERTICAL);
+            item.setGravity(Gravity.CENTER);
+            item.setPadding(0, dp(4), 0, dp(2));
+
+            NavIcon icon = new NavIcon(this, i, sel ? TEXT : NAV_OFF);
+            item.addView(icon, new LinearLayout.LayoutParams(dp(26), dp(26)));
+
+            TextView label = text(labels[i], 12, sel ? TEXT : NAV_OFF, sel);
+            label.setPadding(0, dp(3), 0, 0);
+            item.addView(label);
+
+            item.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    if (tab != idx) showTab(idx);
+                }
+            });
+            navBox.addView(item, new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        }
+    }
+
+    /** 大标题 + 副标题（左对齐） */
+    private void addTitle(LinearLayout page, String title, String sub) {
+        page.addView(text(title, 42, TEXT, true));
+        TextView s = text(sub, 16, SUB, false);
+        s.setPadding(dp(2), dp(6), 0, 0);
+        page.addView(s);
+    }
+
+    private void addGroupTitle(LinearLayout page, String title) {
+        TextView t = text(title, 17, TEXT, true);
+        t.setPadding(dp(4), dp(26), dp(4), dp(12));
+        page.addView(t);
+    }
+
+    // ------------------------------------------------------------- 首页
+
+    private void buildHomePage(LinearLayout page) {
+        addTitle(page, "AdPass", "简洁、可靠的去广告模块");
+        page.addView(buildStatusCard());
+        page.addView(buildStatRow());
 
         bannerBox = new LinearLayout(this);
         bannerBox.setOrientation(LinearLayout.VERTICAL);
-        root.addView(bannerBox);
+        page.addView(bannerBox);
+        if (bannerLabel != null) renderBanner();
 
-        root.addView(buildSectionRow());
-
-        listBox = new LinearLayout(this);
-        listBox.setOrientation(LinearLayout.VERTICAL);
-        root.addView(listBox);
-
-        root.addView(buildFooter());
-        return scroll;
-    }
-
-    /** 顶部居中：图标 + 应用名 + 副标题 + 版本胶囊 */
-    private View buildHeader() {
-        LinearLayout head = new LinearLayout(this);
-        head.setOrientation(LinearLayout.VERTICAL);
-        head.setGravity(Gravity.CENTER_HORIZONTAL);
-
-        ImageView icon = new ImageView(this);
-        try {
-            icon.setImageDrawable(getPackageManager()
-                    .getApplicationIcon(getPackageName()));
-        } catch (Throwable ignore) {
-        }
-        head.addView(icon, new LinearLayout.LayoutParams(dp(84), dp(84)));
-
-        TextView name = text("AdPass", 32, TEXT, true);
-        name.setPadding(0, dp(14), 0, 0);
-        head.addView(name);
-
-        TextView sub = text("落雨和念念共创 · 去广告模块", 14, SUB, false);
-        sub.setPadding(0, dp(6), 0, 0);
-        head.addView(sub);
-
-        TextView pill = text("v" + versionName(), 13, ACCENT_DARK, true);
-        pill.setBackground(round(MINT, dp(999)));
-        pill.setPadding(dp(14), dp(5), dp(14), dp(5));
-        LinearLayout.LayoutParams pillLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
-        pillLp.topMargin = dp(12);
-        head.addView(pill, pillLp);
-        return head;
-    }
-
-    /**
-     * 状态卡：只写可验证事实。模块进程内检测不到 LSPosed 是否已加载
-     * （无远程服务绑定），不伪造「运行正常」；已接入数来自规则注册表，
-     * 本机安装数来自 PackageManager，推荐作用域由 scope.list 静态声明。
-     */
-    private View buildStatusCard() {
-        int installed = 0;
-        for (AppEntry e : all) {
-            if (e.installed) installed++;
-        }
-
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.HORIZONTAL);
-        card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setBackground(round(MINT, dp(20)));
-        card.setPadding(dp(18), dp(16), dp(18), dp(16));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(28);
-        card.setLayoutParams(lp);
-
-        TextView check = text("✓", 16, 0xFFFFFFFF, true);
-        check.setGravity(Gravity.CENTER);
-        check.setBackground(round(ACCENT, dp(999)));
-        LinearLayout.LayoutParams checkLp =
-                new LinearLayout.LayoutParams(dp(30), dp(30));
-        checkLp.rightMargin = dp(14);
-        card.addView(check, checkLp);
-
-        LinearLayout texts = new LinearLayout(this);
-        texts.setOrientation(LinearLayout.VERTICAL);
-        texts.addView(text("已接入 " + all.size() + " 个应用", 17, TEXT, true));
-        TextView sub = text("本机已安装 " + installed
-                + " 个 · 推荐作用域已配置，LSPosed 勾选后生效", 13, SUB, false);
-        sub.setPadding(0, dp(4), 0, 0);
-        sub.setLineSpacing(dp(3), 1f);
-        texts.addView(sub);
-        card.addView(texts, new LinearLayout.LayoutParams(0,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        return card;
-    }
-
-    private View buildSectionRow() {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(4), dp(26), dp(4), dp(12));
-
-        row.addView(text("支持的应用", 18, TEXT, true),
-                new LinearLayout.LayoutParams(0,
-                        ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        TextView tag = text("APPS", 12, FAINT, true);
-        if (Build.VERSION.SDK_INT >= 21) tag.setLetterSpacing(0.25f);
-        row.addView(tag);
-        return row;
-    }
-
-    private View buildFooter() {
-        LinearLayout foot = new LinearLayout(this);
-        foot.setOrientation(LinearLayout.VERTICAL);
-        foot.setGravity(Gravity.CENTER_HORIZONTAL);
-        foot.setPadding(0, dp(16), 0, 0);
+        addGroupTitle(page, "模块信息");
+        LinearLayout group = groupCard();
+        group.addView(infoRow("接口版本", "102", false));
+        group.addView(infoRow("推荐作用域", String.valueOf(all.size()), true));
+        group.addView(infoRow("本机已安装", installedCount() + " 个适配应用", true));
+        group.addView(infoRow("自动更新", "打开自动检查", true));
+        page.addView(group);
 
         TextView tip = text("在 LSPosed 中启用并勾选作用域后，"
                 + "强制停止目标应用再打开即可生效", 12, SUB, false);
         tip.setGravity(Gravity.CENTER);
         tip.setLineSpacing(dp(4), 1f);
-        foot.addView(tip);
-
-        LinearLayout links = new LinearLayout(this);
-        links.setOrientation(LinearLayout.HORIZONTAL);
-        links.setGravity(Gravity.CENTER);
-        links.setPadding(0, dp(14), 0, 0);
-
-        links.addView(footerButton("检查更新", new View.OnClickListener() {
-            public void onClick(View v) {
-                checkUpdate(true);
-            }
-        }));
-        View gap = new View(this);
-        links.addView(gap, new LinearLayout.LayoutParams(dp(12), 1));
-        links.addView(footerButton("打开 LSPosed", new View.OnClickListener() {
-            public void onClick(View v) {
-                openLsposed();
-            }
-        }));
-        foot.addView(links);
-        return foot;
+        tip.setPadding(dp(12), dp(22), dp(12), 0);
+        page.addView(tip);
     }
 
-    private View footerButton(String label, View.OnClickListener click) {
-        TextView b = text(label, 14, ACCENT_DARK, true);
-        b.setGravity(Gravity.CENTER);
-        b.setBackground(round(MINT, dp(999)));
-        b.setPadding(dp(20), dp(10), dp(20), dp(10));
-        b.setOnClickListener(click);
-        return b;
+    /**
+     * 绿色状态大卡：右侧大对勾圆环装饰。
+     * 只写可验证事实——规则注册表、真实版本号、框架 API；
+     * 检测不到 LSPosed 激活状态，不写「已激活」。
+     */
+    private View buildStatusCard() {
+        FrameLayout card = new FrameLayout(this);
+        GradientDrawable bg = new GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{GREEN_BG, GREEN_BG2});
+        bg.setCornerRadius(dp(26));
+        card.setBackground(bg);
+        card.setClipChildren(false);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(26);
+        card.setLayoutParams(lp);
+
+        CheckRing ring = new CheckRing(this);
+        FrameLayout.LayoutParams ringLp = new FrameLayout.LayoutParams(
+                dp(190), dp(190), Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        ringLp.rightMargin = -dp(56);
+        card.addView(ring, ringLp);
+
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.setPadding(dp(22), dp(20), dp(22), dp(20));
+        texts.addView(text("规则就绪", 30, TEXT, true));
+        TextView ver = text("版本：" + versionName()
+                + " (" + versionCode() + ")", 16, 0xFF3D4A3F, false);
+        ver.setPadding(0, dp(8), 0, 0);
+        texts.addView(ver);
+        TextView frame = text("LSPosed · API 102", 16, 0xFF3D4A3F, false);
+        frame.setPadding(0, dp(3), 0, 0);
+        texts.addView(frame);
+        card.addView(texts, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        return card;
     }
 
-    // ------------------------------------------------------------- 更新
-
-    /** 打开即自动检查：有新版自动下载，下完自动弹安装确认；失败静默。 */
-    private void checkUpdate(final boolean manual) {
-        showBanner("正在检查更新…", false);
-        UpdateChecker.check(this, new UpdateChecker.Callback() {
-            public void onResult(boolean hasUpdate, String version,
-                                 String url, long size, String error) {
-                if (hasUpdate) {
-                    updVersion = version;
-                    updUrl = url;
-                    updSize = size;
-                    updReady = false;
-                    updFailed = false;
-                    UpdateChecker.autoDownload(MainActivity.this, url,
-                            version, size, false, stateListener);
-                } else {
-                    bannerBox.removeAllViews();
-                    if (manual) {
-                        Toast.makeText(MainActivity.this,
-                                error != null ? error : "已是最新版本",
-                                Toast.LENGTH_LONG).show();
-                    }
-                }
-            }
-        });
-    }
-
-    private final UpdateChecker.StateListener stateListener =
-            new UpdateChecker.StateListener() {
-                public void onState(String text, boolean ready,
-                                    boolean failed) {
-                    updReady = ready;
-                    updFailed = failed;
-                    showBanner(text, ready || failed);
-                }
-            };
-
-    private void showBanner(String label, boolean clickable) {
-        bannerBox.removeAllViews();
-        TextView banner = text(label, 15, 0xFFFFFFFF, true);
-        banner.setGravity(Gravity.CENTER);
-        banner.setBackground(round(clickable ? ACCENT : 0xFF5FB3A6, dp(16)));
-        banner.setPadding(dp(16), dp(14), dp(16), dp(14));
-        banner.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                if (updVersion == null) return;
-                if (updReady) {
-                    if (!UpdateChecker.installIfReady(
-                            MainActivity.this, updVersion, updSize)) {
-                        updReady = false;
-                        UpdateChecker.autoDownload(MainActivity.this, updUrl,
-                                updVersion, updSize, true, stateListener);
-                    }
-                } else if (updFailed) {
-                    updFailed = false;
-                    UpdateChecker.autoDownload(MainActivity.this, updUrl,
-                            updVersion, updSize, true, stateListener);
-                } else {
-                    Toast.makeText(MainActivity.this, "正在下载，稍等一下",
-                            Toast.LENGTH_SHORT).show();
-                }
-            }
-        });
+    /** 双统计小卡：适配应用数 / 已启用数（真数据） */
+    private View buildStatRow() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(14);
-        bannerBox.addView(banner, lp);
+        row.setLayoutParams(lp);
+
+        row.addView(statCard("适配应用", all.size()),
+                new LinearLayout.LayoutParams(0,
+                        ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        View gap = new View(this);
+        row.addView(gap, new LinearLayout.LayoutParams(dp(14), 1));
+        row.addView(statCard("已启用", enabledCount()),
+                new LinearLayout.LayoutParams(0,
+                        ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        return row;
     }
 
-    // ------------------------------------------------------------- 应用列表
+    private View statCard(String label, int value) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(round(CARD, dp(24)));
+        card.setPadding(dp(20), dp(18), dp(20), dp(18));
+        if (Build.VERSION.SDK_INT >= 21) card.setElevation(dp(1));
+
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView dot = text("≡", 15, SUB, true);
+        dot.setPadding(0, 0, dp(7), 0);
+        head.addView(dot);
+        head.addView(text(label, 15, SUB, false));
+        card.addView(head);
+
+        TextView num = text(String.valueOf(value), 40, TEXT, true);
+        num.setPadding(0, dp(8), 0, 0);
+        card.addView(num);
+        return card;
+    }
+
+    // ------------------------------------------------------------- 应用页
+
+    private void buildAppsPage(LinearLayout page) {
+        addTitle(page, "应用", "已适配 " + all.size()
+                + " 个 · 本机已安装 " + installedCount() + " 个");
+        addGroupTitle(page, "支持的应用");
+        listBox = new LinearLayout(this);
+        listBox.setOrientation(LinearLayout.VERTICAL);
+        page.addView(listBox);
+        fillList();
+    }
 
     private void fillList() {
+        if (listBox == null) return;
         listBox.removeAllViews();
         for (int i = 0; i < all.size(); i++) {
             listBox.addView(buildAppCard(i, all.get(i)));
@@ -319,9 +329,9 @@ public class MainActivity extends Activity {
 
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(round(CARD, dp(20)));
+        card.setBackground(round(CARD, dp(24)));
         card.setPadding(dp(16), dp(16), dp(16), dp(16));
-        if (Build.VERSION.SDK_INT >= 21) card.setElevation(dp(2));
+        if (Build.VERSION.SDK_INT >= 21) card.setElevation(dp(1));
 
         LinearLayout top = new LinearLayout(this);
         top.setOrientation(LinearLayout.HORIZONTAL);
@@ -340,7 +350,7 @@ public class MainActivity extends Activity {
         TextView ver = text(e.installed
                         ? "  " + e.installedVersion
                         : "  未安装",
-                13, e.installed ? ACCENT : FAINT, e.installed);
+                13, e.installed ? GREEN_DARK : FAINT, e.installed);
         nameRow.addView(ver);
         texts.addView(nameRow);
 
@@ -352,7 +362,7 @@ public class MainActivity extends Activity {
         texts.addView(pkg);
 
         TextView summary = text(summaryOf(e), 13,
-                e.installed ? ACCENT_DARK : FAINT, false);
+                e.installed ? GREEN_DARK : FAINT, false);
         summary.setPadding(0, dp(5), 0, 0);
         summary.setLineSpacing(dp(3), 1f);
         summary.setMaxLines(2);
@@ -407,25 +417,23 @@ public class MainActivity extends Activity {
         }
         String first = e.displayName.length() > 0
                 ? e.displayName.substring(0, 1) : "?";
-        TextView badge = text(first, 20, 0xFFFFFFFF, true);
+        TextView badge = text(first, 20, 0xFF5F7A6D, true);
         badge.setGravity(Gravity.CENTER);
-        // 未安装压暗一档，与灰显文字呼应
-        badge.setBackground(round(0xFFDCEEE4, dp(16)));
-        badge.setTextColor(0xFF5F7A6D);
+        badge.setBackground(round(PILL_BG, dp(16)));
         badge.setLayoutParams(lp);
         return badge;
     }
 
     /**
-     * 右侧状态按钮：已安装可点切换启用/停用（原 Switch 功能），
+     * 右侧状态按钮：已安装可点切换启用/停用，
      * 未安装灰显不可点。
      */
     private View buildStateButton(final AppEntry e, final boolean enabled) {
         String label = !e.installed ? "未安装" : enabled ? "已启用" : "已停用";
         TextView b = text(label, 14,
-                enabled ? 0xFFFFFFFF : e.installed ? ACCENT_DARK : FAINT, true);
+                enabled ? 0xFFFFFFFF : e.installed ? GREEN_DARK : FAINT, true);
         b.setGravity(Gravity.CENTER);
-        b.setBackground(round(enabled ? ACCENT : MINT, dp(999)));
+        b.setBackground(round(enabled ? GREEN : PILL_BG, dp(999)));
         b.setPadding(dp(16), dp(9), dp(16), dp(9));
         b.setMinWidth(dp(76));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -455,6 +463,225 @@ public class MainActivity extends Activity {
         return nl >= 0 ? d.substring(0, nl) : d;
     }
 
+    // ------------------------------------------------------------- 拓展页
+
+    private void buildExtraPage(LinearLayout page) {
+        addTitle(page, "拓展", "更新与关于");
+
+        addGroupTitle(page, "更新");
+        LinearLayout upd = groupCard();
+        upd.addView(actionRow("检查更新", "当前 v" + versionName(), false,
+                new View.OnClickListener() {
+                    public void onClick(View v) {
+                        showTab(TAB_HOME);
+                        checkUpdate(true);
+                    }
+                }));
+        upd.addView(infoRow("更新方式", "打开自动检查 · 镜像优先", true));
+        page.addView(upd);
+
+        addGroupTitle(page, "关于");
+        LinearLayout about = groupCard();
+        about.addView(infoRow("AdPass", "v" + versionName()
+                + " (" + versionCode() + ")", false));
+        about.addView(infoRow("共创", "落雨和念念", true));
+        about.addView(infoRow("原则", "只去广告 · 保启动优先", true));
+        about.addView(infoRow("包名", getPackageName(), true));
+        page.addView(about);
+    }
+
+    // ------------------------------------------------------------- 设置页
+
+    private void buildSettingsPage(LinearLayout page) {
+        addTitle(page, "设置", "模块与框架");
+
+        addGroupTitle(page, "框架");
+        LinearLayout frame = groupCard();
+        frame.addView(actionRow("打开 LSPosed", "勾选作用域", false,
+                new View.OnClickListener() {
+                    public void onClick(View v) {
+                        openLsposed();
+                    }
+                }));
+        frame.addView(infoRow("接口版本", "102", true));
+        frame.addView(infoRow("推荐作用域", all.size() + " 个应用", true));
+        page.addView(frame);
+
+        addGroupTitle(page, "通用");
+        LinearLayout general = groupCard();
+        general.addView(infoRow("自动更新", "打开自动检查", false));
+        general.addView(actionRow("检查更新", "当前 v" + versionName(), true,
+                new View.OnClickListener() {
+                    public void onClick(View v) {
+                        showTab(TAB_HOME);
+                        checkUpdate(true);
+                    }
+                }));
+        page.addView(general);
+
+        TextView tip = text("逐应用启用/停用在「应用」页操作，"
+                + "重启目标应用后生效", 12, SUB, false);
+        tip.setGravity(Gravity.CENTER);
+        tip.setLineSpacing(dp(4), 1f);
+        tip.setPadding(dp(12), dp(22), dp(12), 0);
+        page.addView(tip);
+    }
+
+    // ------------------------------------------------------------- 分组列表
+
+    private LinearLayout groupCard() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(round(CARD, dp(24)));
+        card.setPadding(dp(20), dp(6), dp(20), dp(6));
+        if (Build.VERSION.SDK_INT >= 21) card.setElevation(dp(1));
+        return card;
+    }
+
+    /** 图标圆点 + 标签 + 右值；divider=true 时上方加分隔线 */
+    private View infoRow(String label, String value, boolean divider) {
+        return row(label, value, divider, null);
+    }
+
+    private View actionRow(String label, String value, boolean divider,
+                           View.OnClickListener click) {
+        return row(label, value, divider, click);
+    }
+
+    private View row(String label, String value, boolean divider,
+                     View.OnClickListener click) {
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        if (divider) {
+            View line = new View(this);
+            line.setBackgroundColor(DIVIDER);
+            wrap.addView(line, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1) / 2)));
+        }
+
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(0, dp(16), 0, dp(16));
+
+        RowIcon icon = new RowIcon(this, label);
+        LinearLayout.LayoutParams iconLp =
+                new LinearLayout.LayoutParams(dp(24), dp(24));
+        iconLp.rightMargin = dp(14);
+        r.addView(icon, iconLp);
+
+        r.addView(text(label, 16, TEXT, false),
+                new LinearLayout.LayoutParams(0,
+                        ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView v = text(value, 15, SUB, false);
+        v.setGravity(Gravity.RIGHT);
+        r.addView(v);
+        if (click != null) {
+            TextView arrow = text("›", 18, FAINT, false);
+            arrow.setPadding(dp(8), 0, 0, 0);
+            r.addView(arrow);
+            r.setOnClickListener(click);
+        }
+        wrap.addView(r);
+        return wrap;
+    }
+
+    // ------------------------------------------------------------- 更新
+
+    /** 打开即自动检查：有新版自动下载，下完自动弹安装确认；失败静默。 */
+    private void checkUpdate(final boolean manual) {
+        showBanner("正在检查更新…", false);
+        UpdateChecker.check(this, new UpdateChecker.Callback() {
+            public void onResult(boolean hasUpdate, String version,
+                                 String url, long size, String error) {
+                if (hasUpdate) {
+                    updVersion = version;
+                    updUrl = url;
+                    updSize = size;
+                    updReady = false;
+                    updFailed = false;
+                    UpdateChecker.autoDownload(MainActivity.this, url,
+                            version, size, false, stateListener);
+                } else {
+                    bannerLabel = null;
+                    if (bannerBox != null) bannerBox.removeAllViews();
+                    if (manual) {
+                        Toast.makeText(MainActivity.this,
+                                error != null ? error : "已是最新版本",
+                                Toast.LENGTH_LONG).show();
+                    }
+                }
+            }
+        });
+    }
+
+    private final UpdateChecker.StateListener stateListener =
+            new UpdateChecker.StateListener() {
+                public void onState(String text, boolean ready,
+                                    boolean failed) {
+                    updReady = ready;
+                    updFailed = failed;
+                    showBanner(text, ready || failed);
+                }
+            };
+
+    private void showBanner(String label, boolean clickable) {
+        bannerLabel = label;
+        bannerClickable = clickable;
+        if (bannerBox != null) renderBanner();
+    }
+
+    private void renderBanner() {
+        bannerBox.removeAllViews();
+        TextView banner = text(bannerLabel, 15, 0xFFFFFFFF, true);
+        banner.setGravity(Gravity.CENTER);
+        banner.setBackground(round(bannerClickable ? GREEN : 0xFF7CC48D, dp(18)));
+        banner.setPadding(dp(16), dp(14), dp(16), dp(14));
+        banner.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                if (updVersion == null) return;
+                if (updReady) {
+                    if (!UpdateChecker.installIfReady(
+                            MainActivity.this, updVersion, updSize)) {
+                        updReady = false;
+                        UpdateChecker.autoDownload(MainActivity.this, updUrl,
+                                updVersion, updSize, true, stateListener);
+                    }
+                } else if (updFailed) {
+                    updFailed = false;
+                    UpdateChecker.autoDownload(MainActivity.this, updUrl,
+                            updVersion, updSize, true, stateListener);
+                } else {
+                    Toast.makeText(MainActivity.this, "正在下载，稍等一下",
+                            Toast.LENGTH_SHORT).show();
+                }
+            }
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(14);
+        bannerBox.addView(banner, lp);
+    }
+
+    // ------------------------------------------------------------- 计数
+
+    private int installedCount() {
+        int n = 0;
+        for (AppEntry e : all) {
+            if (e.installed) n++;
+        }
+        return n;
+    }
+
+    private int enabledCount() {
+        int n = 0;
+        for (AppEntry e : all) {
+            if (e.installed && Config.isEnabled(this, e.packageName)) n++;
+        }
+        return n;
+    }
+
     // ------------------------------------------------------------- 工具
 
     private TextView text(String s, int size, int color, boolean bold) {
@@ -478,7 +705,16 @@ public class MainActivity extends Activity {
             PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
             return pi.versionName;
         } catch (Throwable t) {
-            return "4.45";
+            return "4.69";
+        }
+    }
+
+    private int versionCode() {
+        try {
+            PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+            return pi.versionCode;
+        } catch (Throwable t) {
+            return 81;
         }
     }
 
@@ -500,5 +736,160 @@ public class MainActivity extends Activity {
 
     private int dp(int v) {
         return (int) (v * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    // ------------------------------------------------------------- 装饰与图标
+
+    /** 状态大卡右侧大对勾圆环（半透明深绿描边，溢出卡片右缘） */
+    private static class CheckRing extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        CheckRing(Context ctx) {
+            super(ctx);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            paint.setColor(0x5535B558);
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float w = getWidth(), h = getHeight();
+            float cx = w / 2f, cy = h / 2f, r = Math.min(w, h) / 2f;
+            paint.setStrokeWidth(r * 0.14f);
+            c.drawCircle(cx, cy, r * 0.88f, paint);
+            Path check = new Path();
+            check.moveTo(cx - r * 0.42f, cy + r * 0.02f);
+            check.lineTo(cx - r * 0.12f, cy + r * 0.34f);
+            check.lineTo(cx + r * 0.46f, cy - r * 0.36f);
+            c.drawPath(check, paint);
+        }
+    }
+
+    /** 底部导航线条图标：首页房子 / 应用四宫格 / 拓展拼图块 / 设置齿轮 */
+    private static class NavIcon extends View {
+        private final int kind;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        NavIcon(Context ctx, int kind, int color) {
+            super(ctx);
+            this.kind = kind;
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            paint.setColor(color);
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float w = getWidth(), h = getHeight();
+            float u = Math.min(w, h) / 24f;
+            paint.setStrokeWidth(1.9f * u);
+            Path p = new Path();
+            switch (kind) {
+                case TAB_APPS: // 四宫格
+                    rect(p, 4, 4, 10.5f, 10.5f, u);
+                    rect(p, 13.5f, 4, 20, 10.5f, u);
+                    rect(p, 4, 13.5f, 10.5f, 20, u);
+                    rect(p, 13.5f, 13.5f, 20, 20, u);
+                    break;
+                case TAB_EXTRA: // 拼图块（方块+凸起圆钮）
+                    p.moveTo(5 * u, 20 * u);
+                    p.lineTo(5 * u, 9 * u);
+                    p.lineTo(9 * u, 9 * u);
+                    p.arcTo(9 * u, 4.5f * u, 15 * u, 10.5f * u, 180, 180, false);
+                    p.lineTo(19 * u, 9 * u);
+                    p.lineTo(19 * u, 20 * u);
+                    p.close();
+                    break;
+                case TAB_SETTINGS: // 齿轮
+                    c.drawCircle(12 * u, 12 * u, 3.2f * u, paint);
+                    for (int i = 0; i < 8; i++) {
+                        double a = Math.PI / 4 * i;
+                        float x1 = 12 * u + (float) Math.cos(a) * 5.6f * u;
+                        float y1 = 12 * u + (float) Math.sin(a) * 5.6f * u;
+                        float x2 = 12 * u + (float) Math.cos(a) * 8.6f * u;
+                        float y2 = 12 * u + (float) Math.sin(a) * 8.6f * u;
+                        c.drawLine(x1, y1, x2, y2, paint);
+                    }
+                    return;
+                default: // 首页房子
+                    p.moveTo(4 * u, 11 * u);
+                    p.lineTo(12 * u, 4 * u);
+                    p.lineTo(20 * u, 11 * u);
+                    p.moveTo(6.5f * u, 9.5f * u);
+                    p.lineTo(6.5f * u, 20 * u);
+                    p.lineTo(17.5f * u, 20 * u);
+                    p.lineTo(17.5f * u, 9.5f * u);
+                    break;
+            }
+            c.drawPath(p, paint);
+        }
+
+        private void rect(Path p, float l, float t, float r, float b, float u) {
+            p.moveTo(l * u, t * u);
+            p.lineTo(r * u, t * u);
+            p.lineTo(r * u, b * u);
+            p.lineTo(l * u, b * u);
+            p.close();
+        }
+    }
+
+    /** 分组列表行图标：按标签画简单线条图形 */
+    private static class RowIcon extends View {
+        private final String label;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        RowIcon(Context ctx, String label) {
+            super(ctx);
+            this.label = label;
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            paint.setColor(0xFF6B7280);
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float w = getWidth(), h = getHeight();
+            float u = Math.min(w, h) / 24f;
+            paint.setStrokeWidth(1.8f * u);
+            Path p = new Path();
+            if (label.contains("更新")) { // 循环箭头
+                p.arcTo(5 * u, 5 * u, 19 * u, 19 * u, -60, 300, false);
+                p.moveTo(19.5f * u, 4 * u);
+                p.lineTo(19 * u, 9 * u);
+                p.lineTo(14 * u, 8.5f * u);
+            } else if (label.contains("作用域") || label.contains("已安装")) {
+                // 列表
+                for (int i = 0; i < 3; i++) {
+                    float y = (7 + i * 5) * u;
+                    c.drawLine(9 * u, y, 20 * u, y, paint);
+                    c.drawCircle(5 * u, y, 0.9f * u, paint);
+                }
+                return;
+            } else if (label.contains("LSPosed") || label.contains("接口")) {
+                // 框架方块
+                p.moveTo(5 * u, 5 * u);
+                p.lineTo(19 * u, 5 * u);
+                p.lineTo(19 * u, 19 * u);
+                p.lineTo(5 * u, 19 * u);
+                p.close();
+                p.moveTo(5 * u, 10 * u);
+                p.lineTo(19 * u, 10 * u);
+            } else if (label.contains("共创") || label.contains("原则")) {
+                // 对勾圆
+                c.drawCircle(12 * u, 12 * u, 8 * u, paint);
+                p.moveTo(8.5f * u, 12.5f * u);
+                p.lineTo(11 * u, 15 * u);
+                p.lineTo(15.5f * u, 9.5f * u);
+            } else { // 信息圆
+                c.drawCircle(12 * u, 12 * u, 8 * u, paint);
+                p.moveTo(12 * u, 11 * u);
+                p.lineTo(12 * u, 16 * u);
+                c.drawPoint(12 * u, 8 * u, paint);
+            }
+            c.drawPath(p, paint);
+        }
     }
 }
